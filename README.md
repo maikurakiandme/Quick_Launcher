@@ -1,34 +1,40 @@
 # Quick Launcher
 
-一键打开 Windows 资源管理器，自动以 Tab 形式展示预设的多个文件夹。
+一键打开 Windows 资源管理器，自动以 Tab 形式展示预设的多个文件夹。支持**多标签组**（v3.0）：预设几组文件夹，启动时选一个就开一组 Tab。
 
 ## 快速开始
 
 ### 方式一（推荐）：WPF 图形界面
 
 1. 用 VS Code 打开这个目录，按 **F5** 启动调试
-2. 窗口里点 **Add** 加文件夹，**Up/Down** 调顺序，**Launch** 一键启动
-3. 改完点 **Save** 写回 `folders.json`
+2. 顶部 **Group 下拉框** 选当前活动组；点 **New / Rename / Delete** 管理组
+3. 下方 DataGrid 显示当前组的文件夹：点 **Add** 加、**Remove** 删、**Up/Down** 调顺序
+4. 点 **Save** 写回 `folders.json`
+5. 点 **Launch** 一键启动（当前活动组的所有文件夹开成 Tab）
 
 或者直接跑：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe)
 
 ### 方式二：PowerShell 脚本（参考实现）
 
-双击 [run.bat](run.bat)。
+双击 [run.bat](run.bat)。脚本会读 v3 schema 的 `activeGroup` 字段启动那一组。
 
 ## 配置
 
-`folders.json` 里的 `folders` 数组是预设列表。第一个是入口窗口的初始路径，后续每个作为新 Tab。
+`folders.json`——v3 格式（多组）：
 
 ```json
 {
-  "folders": [
-    "C:\\Users\\YourName\\Desktop",
-    "C:\\Users\\YourName\\Documents",
-    "D:\\Work"
-  ]
+  "groups": [
+    { "name": "默认", "folders": ["C:\\path1", "C:\\path2"] },
+    { "name": "工作", "folders": ["D:\\Work", "D:\\Project"] }
+  ],
+  "activeGroup": "默认"
 }
 ```
+
+- `activeGroup` 是当前活动组的名字（v1.0 PS 启动时按这个名字找）
+- 字段名必须小写（`groups` / `activeGroup` / `name` / `folders`）—— 改后会导致读不到
+- **兼容 v2 旧格式** `{ "folders": [...] }` —— WPF 启动时自动包装为 "默认" 组
 
 ## 工作原理
 
@@ -45,7 +51,8 @@
 
 | 症状 | 修法 |
 |---|---|
-| WPF 编译错 `Application` / `Clipboard` 歧义 | 这是 WPF + WinForms 混用已知问题，看 CLAUDE.md "WPF + WinForms 混用的歧义陷阱" |
+| WPF 启动后 ComboBox / DataGrid 全空，状态栏 "Empty or invalid folders.json" | 这是 v3 schema 字段名大小写问题（看 CLAUDE.md "故障排查"对应行） |
+| WPF 编译错 `Application` / `Clipboard` 歧义 | WPF + WinForms 混用已知问题，看 CLAUDE.md "WPF + WinForms 混用的歧义陷阱" |
 | 弹窗一闪而过 | 双击 `run.bat` 而不是 `launcher.ps1` |
 | 开了多个独立窗口 | 重新跑一次（explorer 已常驻会快） |
 | 路径里 `\` 变 `、` | 临时切英文输入法，或再跑一次 |
