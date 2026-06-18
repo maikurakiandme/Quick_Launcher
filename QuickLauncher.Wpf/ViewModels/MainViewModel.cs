@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
 using Microsoft.Win32;
 using QuickLauncher.Wpf.Models;
 using QuickLauncher.Wpf.Services;
@@ -25,7 +28,25 @@ public sealed class MainViewModel : ObservableObject
         WriteIndented = true,
     };
 
+    // All groups (ComboBox binds here)
+    public ObservableCollection<FolderGroup> Groups { get; } = new();
+
+    // DataGrid binds to this - proxy that points to ActiveGroup.Folders
     public ObservableCollection<FolderItem> Folders { get; } = new();
+
+    private FolderGroup? _activeGroup;
+    public FolderGroup? ActiveGroup
+    {
+        get => _activeGroup;
+        set
+        {
+            if (SetField(ref _activeGroup, value))
+            {
+                SyncFoldersProxy();
+                RaiseCanExecuteChangedForFolderCommands();
+            }
+        }
+    }
 
     private string _status = "Ready.";
     public string Status
@@ -38,7 +59,11 @@ public sealed class MainViewModel : ObservableObject
     public bool IsBusy
     {
         get => _isBusy;
-        set => SetField(ref _isBusy, value);
+        set
+        {
+            if (SetField(ref _isBusy, value))
+                RaiseCanExecuteChangedForFolderCommands();
+        }
     }
 
     public RelayCommand AddCommand { get; }
@@ -47,15 +72,39 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand MoveDownCommand { get; }
     public RelayCommand SaveCommand { get; }
     public RelayCommand LaunchCommand { get; }
+    public RelayCommand AddGroupCommand { get; }
+    public RelayCommand RemoveGroupCommand { get; }
+    public RelayCommand RenameGroupCommand { get; }
 
     public MainViewModel()
     {
-        AddCommand      = new RelayCommand(_ => AddFolder(),      _ => !IsBusy);
-        RemoveCommand   = new RelayCommand(o => RemoveFolder(o as FolderItem), o => o is FolderItem && !IsBusy);
-        MoveUpCommand   = new RelayCommand(o => Move(o as FolderItem, -1),     o => CanMove(o as FolderItem, -1));
-        MoveDownCommand = new RelayCommand(o => Move(o as FolderItem, +1),     o => CanMove(o as FolderItem, +1));
-        SaveCommand     = new RelayCommand(_ => Save(), _ => !IsBusy);
-        LaunchCommand   = new RelayCommand(async _ => await LaunchAsync(), _ => Folders.Count > 0 && !IsBusy);
+        AddCommand        = new RelayCommand(_ => AddFolder(),      _ => !IsBusy && ActiveGroup != null);
+        RemoveCommand     = new RelayCommand(o => RemoveFolder(o as FolderItem), o => o is FolderItem && !IsBusy && ActiveGroup != null);
+        MoveUpCommand     = new RelayCommand(o => Move(o as FolderItem, -1),     o => CanMove(o as FolderItem, -1));
+        MoveDownCommand   = new RelayCommand(o => Move(o as FolderItem, +1),     o => CanMove(o as FolderItem, +1));
+        SaveCommand       = new RelayCommand(_ => Save(), _ => !IsBusy);
+        LaunchCommand     = new RelayCommand(async _ => await LaunchAsync(), _ => ActiveGroup != null && ActiveGroup.Folders.Count > 0 && !IsBusy);
+        AddGroupCommand   = new RelayCommand(_ => AddGroup(), _ => !IsBusy);
+        RemoveGroupCommand = new RelayCommand(_ => RemoveGroup(), _ => !IsBusy && ActiveGroup != null);
+        RenameGroupCommand = new RelayCommand(_ => RenameGroup(), _ => !IsBusy && ActiveGroup != null);
+
+        // Keep Folders proxy in sync with ActiveGroup.Folders changes
+        Groups.CollectionChanged += (_, _) => SyncFoldersProxy();
+    }
+
+    private void SyncFoldersProxy()
+    {
+        Folders.Clear();
+        if (ActiveGroup != null)
+        {
+            foreach (var f in ActiveGroup.Folders)
+                Folders.Add(f);
+        }
+    }
+
+    private void RaiseCanExecuteChangedForFolderCommands()
+    {
+        CommandManager.InvalidateRequerySuggested();
     }
 
     public void Load()
@@ -68,14 +117,60 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
             var json = File.ReadAllText(ConfigPath);
-            var cfg = JsonSerializer.Deserialize<FoldersConfig>(json, JsonReadOpts);
-            Folders.Clear();
-            if (cfg?.Folders != null)
+
+            // Detect schema: v3 has "groups", v2 has top-level "folders"
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            Groups.Clear();
+
+            if (root.TryGetProperty("groups", out _))
             {
-                foreach (var p in cfg.Folders)
-                    Folders.Add(new FolderItem { Path = p });
+                // v3 schema
+                var cfg = JsonSerializer.Deserialize<FoldersConfig>(json, JsonReadOpts);
+                if (cfg?.Groups != null)
+                {
+                    foreach (var g in cfg.Groups)
+                    {
+                        g.PropertyChanged += (_, _) => Status = "Group modified (remember to Save).";
+                        Groups.Add(g);
+                    }
+                }
+                if (!string.IsNullOrEmpty(cfg?.ActiveGroup))
+                    ActiveGroup = Groups.FirstOrDefault(g => g.Name == cfg.ActiveGroup);
+                ActiveGroup ??= Groups.FirstOrDefault();
             }
-            Status = $"Loaded {Folders.Count} folder(s).";
+            else if (root.TryGetProperty("folders", out _) || root.TryGetProperty("Folders", out _))
+            {
+                // v2 schema fallback - read directly via JsonElement (avoids nested-class deserialization quirks)
+                // Check both lowercase "folders" (correct) and "Folders" (legacy bad writes from WPF v3.0 before JsonPropertyName fix)
+                var foldersProp = root.TryGetProperty("folders", out var foldersEl) ? foldersEl : root.GetProperty("Folders");
+                var group = new FolderGroup { Name = "默认" };
+                if (foldersProp.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var f in foldersProp.EnumerateArray())
+                    {
+                        if (f.ValueKind == JsonValueKind.String)
+                        {
+                            var path = f.GetString();
+                            if (!string.IsNullOrWhiteSpace(path))
+                                group.Folders.Add(new FolderItem { Path = path });
+                        }
+                    }
+                }
+                Groups.Add(group);
+                ActiveGroup = group;
+            }
+            else
+            {
+                Status = "Empty or invalid folders.json.";
+                return;
+            }
+
+            if (ActiveGroup != null)
+                Status = $"Loaded {Groups.Count} group(s), active: {ActiveGroup.Name} ({ActiveGroup.Folders.Count} folders).";
+            else
+                Status = "No active group.";
         }
         catch (Exception ex)
         {
@@ -89,7 +184,8 @@ public sealed class MainViewModel : ObservableObject
         {
             var cfg = new FoldersConfig
             {
-                Folders = Folders.Select(f => f.Path).ToList()
+                Groups = Groups.ToList(),
+                ActiveGroup = ActiveGroup?.Name ?? ""
             };
             var json = JsonSerializer.Serialize(cfg, JsonWriteOpts);
             File.WriteAllText(ConfigPath, json);
@@ -103,47 +199,111 @@ public sealed class MainViewModel : ObservableObject
 
     private void AddFolder()
     {
+        if (ActiveGroup == null) return;
         var dlg = new OpenFolderDialog { Title = "Select folder" };
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
         {
-            Folders.Add(new FolderItem { Path = dlg.FolderName });
+            ActiveGroup.Folders.Add(new FolderItem { Path = dlg.FolderName });
+            SyncFoldersProxy();
             Status = $"Added: {dlg.FolderName}";
         }
     }
 
     private void RemoveFolder(FolderItem? item)
     {
-        if (item == null) return;
-        Folders.Remove(item);
+        if (item == null || ActiveGroup == null) return;
+        ActiveGroup.Folders.Remove(item);
+        SyncFoldersProxy();
         Status = $"Removed: {item.Path}";
     }
 
     private bool CanMove(FolderItem? item, int delta)
     {
-        if (item == null || IsBusy) return false;
-        var idx = Folders.IndexOf(item);
+        if (item == null || IsBusy || ActiveGroup == null) return false;
+        var idx = ActiveGroup.Folders.IndexOf(item);
         if (idx < 0) return false;
         var newIdx = idx + delta;
-        return newIdx >= 0 && newIdx < Folders.Count;
+        return newIdx >= 0 && newIdx < ActiveGroup.Folders.Count;
     }
 
     private void Move(FolderItem? item, int delta)
     {
-        if (item == null) return;
-        var idx = Folders.IndexOf(item);
-        Folders.Move(idx, idx + delta);
+        if (item == null || ActiveGroup == null) return;
+        var idx = ActiveGroup.Folders.IndexOf(item);
+        ActiveGroup.Folders.Move(idx, idx + delta);
+        SyncFoldersProxy();
+    }
+
+    private void AddGroup()
+    {
+        var name = PromptForInput("New group name:", "Add Group");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (Groups.Any(g => g.Name == name))
+        {
+            Status = $"Group '{name}' already exists.";
+            return;
+        }
+        var group = new FolderGroup { Name = name };
+        group.PropertyChanged += (_, _) => Status = "Group modified (remember to Save).";
+        Groups.Add(group);
+        ActiveGroup = group;
+        Status = $"Added group: {name}";
+    }
+
+    private void RemoveGroup()
+    {
+        if (ActiveGroup == null) return;
+        var name = ActiveGroup.Name;
+        if (Groups.Count <= 1)
+        {
+            Status = "Cannot remove the last group.";
+            return;
+        }
+        var result = System.Windows.MessageBox.Show(
+            $"Delete group '{name}' and its {ActiveGroup.Folders.Count} folder(s)?",
+            "Remove Group",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (result != MessageBoxResult.OK) return;
+        var idx = Groups.IndexOf(ActiveGroup);
+        Groups.Remove(ActiveGroup);
+        ActiveGroup = Groups[Math.Max(0, idx - 1)];
+        Status = $"Removed group: {name}";
+    }
+
+    private void RenameGroup()
+    {
+        if (ActiveGroup == null) return;
+        var newName = PromptForInput($"Rename '{ActiveGroup.Name}' to:", "Rename Group", ActiveGroup.Name);
+        if (string.IsNullOrWhiteSpace(newName) || newName == ActiveGroup.Name) return;
+        if (Groups.Any(g => g.Name == newName))
+        {
+            Status = $"Group '{newName}' already exists.";
+            return;
+        }
+        var oldName = ActiveGroup.Name;
+        ActiveGroup.Name = newName;
+        Status = $"Renamed: {oldName} -> {newName}";
+    }
+
+    private string? PromptForInput(string message, string title, string defaultValue = "")
+    {
+        // Simple input dialog using Microsoft.VisualBasic.Interaction.InputBox
+        return Microsoft.VisualBasic.Interaction.InputBox(message, title, defaultValue);
     }
 
     private async Task LaunchAsync()
     {
+        if (ActiveGroup == null) return;
         IsBusy = true;
         Save();
         var launcher = new ExplorerLauncher();
         launcher.Log += msg => Status = msg;
         try
         {
-            await launcher.LaunchAsync(Folders.Select(f => f.Path).ToList());
-            Status = "Done.";
+            var folderPaths = ActiveGroup.Folders.Select(f => f.Path).ToList();
+            await launcher.LaunchAsync(folderPaths);
+            Status = $"Done. (group: {ActiveGroup.Name})";
         }
         catch (Exception ex)
         {

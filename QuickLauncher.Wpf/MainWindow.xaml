@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:QuickLauncher.Wpf.ViewModels"
         Title="Quick Launcher"
-        Height="420" Width="640"
+        Height="460" Width="680"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanMinimize">
     <Window.DataContext>
@@ -38,6 +38,28 @@
             <Button Grid.Column="1" Content="Launch"
                     Command="{Binding LaunchCommand}"
                     Width="120" Height="32" FontWeight="Bold"/>
+        </Grid>
+
+        <!-- Group selector + management -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Group:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding Groups}"
+                      SelectedItem="{Binding ActiveGroup, Mode=TwoWay}"
+                      DisplayMemberPath="Name"
+                      IsEditable="False"
+                      VerticalAlignment="Center"
+                      Margin="0,0,8,0"/>
+            <Button Grid.Column="2" Content="New"     Command="{Binding AddGroupCommand}"     Width="55" Margin="0,0,4,0"/>
+            <Button Grid.Column="3" Content="Rename"  Command="{Binding RenameGroupCommand}"  Width="65" Margin="0,0,4,0"/>
+            <Button Grid.Column="4" Content="Delete"  Command="{Binding RemoveGroupCommand}"  Width="65"/>
         </Grid>
 
         <DataGrid x:Name="Grid"

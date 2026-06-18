@@ -7,7 +7,8 @@
 - **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
 - **用户**：自己用
 - **形态**：
-  - **v2.0 WPF 入口**（推荐）：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，增删改文件夹、点 Launch 启动
+  - **v3.0 WPF 入口**（推荐）：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，多标签组管理（增/删/重命名/切换），点 Launch 启动
+  - **v2.0 WPF**（旧 UI）：单组文件夹列表
   - **v1.0 PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，作为 WPF 的参考实现
 - **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
 
@@ -15,18 +16,18 @@
 
 ```
 Quick_Launcher/
-├── folders.json            # 唯一需要编辑的配置：预设文件夹列表
-├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删）
+├── folders.json            # v3 配置：标签组列表 + 活动组（兼容 v2 单组格式）
+├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删；已升级读 v3 schema）
 ├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
 ├── QuickLauncher.sln       # v2.0 解决方案
 ├── .vscode/                # VS Code 工作区配置
 │   ├── tasks.json
 │   └── launch.json
-├── QuickLauncher.Wpf/      # v2.0 WPF 项目
+├── QuickLauncher.Wpf/      # v2.0+ WPF 项目
 │   ├── QuickLauncher.Wpf.csproj
 │   ├── App.xaml / .cs
 │   ├── MainWindow.xaml / .cs
-│   ├── Models/             # FolderItem, FoldersConfig
+│   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3)
 │   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher
 │   └── ViewModels/         # ObservableObject, RelayCommand, MainViewModel
 ├── README.md               # 用户快速指南
@@ -48,21 +49,40 @@ Quick_Launcher/
 
 ## 改配置
 
-**只改 [folders.json](folders.json)**：
+**只改 [folders.json](folders.json)**——v3 格式（多组）：
 
 ```json
 {
-  "folders": [
-    "C:\\Users\\YourName\\Desktop",
-    "C:\\Users\\YourName\\Documents",
-    "D:\\Work"
-  ]
+  "groups": [
+    {
+      "name": "默认",
+      "folders": [
+        "C:\\Users\\YourName\\Desktop",
+        "C:\\Users\\YourName\\Documents"
+      ]
+    },
+    {
+      "name": "工作",
+      "folders": [
+        "D:\\Work",
+        "D:\\Project"
+      ]
+    }
+  ],
+  "activeGroup": "默认"
 }
 ```
 
-- 第一个路径 → 入口窗口的初始路径
-- 后续路径 → 作为新 Tab 加入
-- 路径不存在 → 跳过（控制台会显示 [MISS]）
+- **字段名必须小写**（`groups` / `activeGroup` / `name` / `folders`）—— WPF 用 `[JsonPropertyName]` 锁定；v1.0 PS 用 `Where-Object` 按小写名匹配
+- **`activeGroup`**：当前活动的组名（v1.0 PS 启动时按这个名字找组；找不到 fallback 到第一组）
+- **向后兼容**：旧 v2 格式 `{ "folders": [...] }` 仍能读——WPF 自动包装为 "默认" 组；v1.0 PS 用 v2 fallback 分支
+- **路径不存在** → 跳过（控制台会显示 [MISS]）
+- 在 WPF app 里增/删/重命名组更直观：直接 UI 操作 → Save
+
+**v2 旧格式**（仍可读，不推荐长期用）：
+```json
+{ "folders": ["C:\\path1", "C:\\path2"] }
+```
 
 ## 工作约定
 
@@ -79,6 +99,8 @@ Quick_Launcher/
 - **不要装第三方软件**（QTTabBar 等）—— 走原生 Win11 路径，避免兼容性问题
 - **不要在 folders.json 路径里用网络盘 UNC 路径**（`\\server\share`）—— 启动慢，容易超时
 - **PowerShell 5.1** 兼容性是硬要求（Windows 默认 PS），脚本不能依赖 PS 7+ 特性
+- **JSON 字段名必须小写**——`System.Text.Json` 默认 PascalCase 序列化会让 WPF 写出的 JSON 自己读不回（自残循环）。所有 Model 都用 `[JsonPropertyName("lowercase")]` 锁定
+- **C# Models 和 v1.0 PS 读 schema 逻辑必须 1:1**——v1.0 PS 读 `groups[activeGroup].folders` 与 C# 一样；改一个必须同步
 
 ## 故障排查
 
@@ -86,20 +108,22 @@ Quick_Launcher/
 |---|---|---|
 | WPF 启动崩溃 / 编译错 `Application` 歧义 | 同时引用了 WPF 和 WinForms | App.xaml.cs 顶部用 `using Application = System.Windows.Application;` |
 | WPF 启动崩溃 / 编译错 `Clipboard` 歧义 | 同上 | ClipboardService.cs 用完全限定名 `System.Windows.Clipboard.XXX()` |
+| WPF 启动后 ComboBox 空、DataGrid 空、状态栏 "Empty or invalid folders.json" | WPF 写出的 v3 字段是大写（System.Text.Json 默认 PascalCase），Load 找不到 | Models 已用 `[JsonPropertyName("lowercase")]` 锁定；删 `bin/.../folders.json` 让根 `folders.json` 重新同步 |
 | 弹窗一闪而过（PowerShell 入口） | 双击了 `launcher.ps1` 而不是 `run.bat` | 双击 `run.bat` |
 | 开了多个独立窗口，Tab 没合并 | 第一个 explorer 还没加载完，SendKeys 路由错 | 重新跑一次（explorer 已常驻，速度会快） |
 | Tab 路径里 `\` 变 `、` | 中文输入法拦截 | launcher 已用剪贴板粘贴绕过；如果还出现，临时切到英文输入法再跑 |
 | 某个路径 [MISS] 跳过 | 路径不存在或拼错 | 检查 `folders.json` 里的拼写、盘符是否存在 |
 | 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
+| v1.0 PS 读 v3 时只跑一个组 | `activeGroup` 名字拼错 / 组里没 folders | 检查 `folders.json` 的 `activeGroup` 字段 |
 
 ## 可能的扩展（未实现，先记录）
 
 要加任何一个前，先在这里加一行计划：
 
-- **多预设组**：通过 `run.bat work` / `run.bat personal` 切不同 folders 集合
+- **多预设组**（标签组）：v3.0 已实现 — UI 上能切换不同 folders 集合，schema 升级
+  - 实施细节见上文"改配置"和"技术约束"（v3 schema + JsonPropertyName 锁定小写）
 - **系统托盘**：常驻托盘，右键选预设
 - **开机自启**：放到 `shell:startup` 文件夹
-- **WPF 图形化配置**：UI 编辑 folders.json，不用手写 JSON
 
 ## 红线（绝对不做）
 

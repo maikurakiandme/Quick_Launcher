@@ -102,7 +102,20 @@ try {
     return
 }
 
-$folders = $config.folders
+# Determine active group's folders (v3 schema with v2 fallback for backward compat)
+$folders = $null
+if ($config.groups) {
+    $activeName = $config.activeGroup
+    $activeGroup = $config.groups | Where-Object { $_.name -eq $activeName } | Select-Object -First 1
+    if (-not $activeGroup) { $activeGroup = $config.groups[0] }
+    $folders = $activeGroup.folders
+    Log "[INFO] Active group: $($activeGroup.name) ($($folders.Count) folders)"
+} elseif ($config.folders) {
+    # v2 schema: single anonymous group
+    $folders = $config.folders
+    Log "[INFO] v2 config detected, using single group"
+}
+
 if (-not $folders -or $folders.Count -eq 0) {
     Log "[WARN] No folders configured"
     return
