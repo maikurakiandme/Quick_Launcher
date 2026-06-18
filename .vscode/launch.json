@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch WPF",
+      "type": "coreclr",
+      "request": "launch",
+      "projectPath": "QuickLauncher.Wpf\\QuickLauncher.Wpf.csproj",
+      "preLaunchTask": "build",
+      "targetFramework": "net8.0-windows",
+      "windows": {
+        "type": "coreclr"
+      }
+    }
+  ]
+}

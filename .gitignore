@@ -1,0 +1,22 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.pdb
+
+# Runtime logs
+launcher.log
+
+# Icon development artifacts
+icon-candidates/
+app-preview.png
+app-preview-rounded.png
+
+# OS junk
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# VS Code local-only settings (not rules)
+.vscode/settings.json

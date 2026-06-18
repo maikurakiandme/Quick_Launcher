@@ -1,0 +1,22 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuickLauncher.Wpf", "QuickLauncher.Wpf\QuickLauncher.Wpf.csproj", "{C2CAD9DB-BD0B-4287-8A81-8F06EC749CF0}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C2CAD9DB-BD0B-4287-8A81-8F06EC749CF0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2CAD9DB-BD0B-4287-8A81-8F06EC749CF0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2CAD9DB-BD0B-4287-8A81-8F06EC749CF0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2CAD9DB-BD0B-4287-8A81-8F06EC749CF0}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

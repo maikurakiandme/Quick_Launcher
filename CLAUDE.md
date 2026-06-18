@@ -1,0 +1,134 @@
+# Quick Launcher
+
+一键打开 Windows 资源管理器，自动以 Tab 形式展示预设的多个文件夹。
+
+## 这个项目是什么
+
+- **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
+- **用户**：自己用
+- **形态**：
+  - **v2.0 WPF 入口**（推荐）：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，增删改文件夹、点 Launch 启动
+  - **v1.0 PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，作为 WPF 的参考实现
+- **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
+
+## 文件结构
+
+```
+Quick_Launcher/
+├── folders.json            # 唯一需要编辑的配置：预设文件夹列表
+├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删）
+├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
+├── QuickLauncher.sln       # v2.0 解决方案
+├── .vscode/                # VS Code 工作区配置
+│   ├── tasks.json
+│   └── launch.json
+├── QuickLauncher.Wpf/      # v2.0 WPF 项目
+│   ├── QuickLauncher.Wpf.csproj
+│   ├── App.xaml / .cs
+│   ├── MainWindow.xaml / .cs
+│   ├── Models/             # FolderItem, FoldersConfig
+│   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher
+│   └── ViewModels/         # ObservableObject, RelayCommand, MainViewModel
+├── README.md               # 用户快速指南
+└── CLAUDE.md               # 本文件：项目规范
+```
+
+## 跑法
+
+**推荐（v2.0 WPF）**：
+- VS Code：F5 启动调试
+- 直接跑：双击 `QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe`
+
+**或用 v1.0 PowerShell**：
+- 直接双击 [run.bat](run.bat)。控制台窗口会自动 3 秒后关闭。
+
+**发布**（VS Code tasks 里有，或命令行）：
+- 框架依赖（~150KB，需 .NET 8 桌面运行时）：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
+- 自包含（~70MB，无运行时依赖）：把 `false` 改成 `true`，加 `-p:EnableCompressionInSingleFile=true`
+
+## 改配置
+
+**只改 [folders.json](folders.json)**：
+
+```json
+{
+  "folders": [
+    "C:\\Users\\YourName\\Desktop",
+    "C:\\Users\\YourName\\Documents",
+    "D:\\Work"
+  ]
+}
+```
+
+- 第一个路径 → 入口窗口的初始路径
+- 后续路径 → 作为新 Tab 加入
+- 路径不存在 → 跳过（控制台会显示 [MISS]）
+
+## 工作约定
+
+- **改配置**：直接编辑 `folders.json`，不需要碰其他文件
+- **调试**：临时把 `run.bat` 里的 `pause` 保留，看输出；不调试时去掉
+- **日志**：`launcher.log` 自动生成在同目录，出了事看这个
+- **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
+
+## 技术约束（不要轻易碰）
+
+下面这些是经过几轮验证才稳定的，改了可能就坏：
+
+- **不要改 launcher.ps1 里的调用序列**（Ctrl+T → Ctrl+L → 剪贴板粘贴 → Enter）—— 这套是绕开中文 IME 拦截 `\` 字符的关键
+- **不要装第三方软件**（QTTabBar 等）—— 走原生 Win11 路径，避免兼容性问题
+- **不要在 folders.json 路径里用网络盘 UNC 路径**（`\\server\share`）—— 启动慢，容易超时
+- **PowerShell 5.1** 兼容性是硬要求（Windows 默认 PS），脚本不能依赖 PS 7+ 特性
+
+## 故障排查
+
+| 症状 | 原因 | 修法 |
+|---|---|---|
+| WPF 启动崩溃 / 编译错 `Application` 歧义 | 同时引用了 WPF 和 WinForms | App.xaml.cs 顶部用 `using Application = System.Windows.Application;` |
+| WPF 启动崩溃 / 编译错 `Clipboard` 歧义 | 同上 | ClipboardService.cs 用完全限定名 `System.Windows.Clipboard.XXX()` |
+| 弹窗一闪而过（PowerShell 入口） | 双击了 `launcher.ps1` 而不是 `run.bat` | 双击 `run.bat` |
+| 开了多个独立窗口，Tab 没合并 | 第一个 explorer 还没加载完，SendKeys 路由错 | 重新跑一次（explorer 已常驻，速度会快） |
+| Tab 路径里 `\` 变 `、` | 中文输入法拦截 | launcher 已用剪贴板粘贴绕过；如果还出现，临时切到英文输入法再跑 |
+| 某个路径 [MISS] 跳过 | 路径不存在或拼错 | 检查 `folders.json` 里的拼写、盘符是否存在 |
+| 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
+
+## 可能的扩展（未实现，先记录）
+
+要加任何一个前，先在这里加一行计划：
+
+- **多预设组**：通过 `run.bat work` / `run.bat personal` 切不同 folders 集合
+- **系统托盘**：常驻托盘，右键选预设
+- **开机自启**：放到 `shell:startup` 文件夹
+- **WPF 图形化配置**：UI 编辑 folders.json，不用手写 JSON
+
+## 红线（绝对不做）
+
+- 删 `folders.json`（配置就丢了，先备份再删）
+- 把任何 token / 密码写进配置
+- 在 launcher.ps1 里加网络请求
+- 把 launcher 改成调第三方软件（除非明确要切换方案并讨论）
+
+## 改了 launcher.ps1 之前要做的
+
+1. 先看 `launcher.log` 确认问题在哪
+2. 改完跑一次，验证还能工作
+3. 改完把改动在这里（CLAUDE.md）的"技术约束"或"故障排查"补一条说明
+
+## 改 WPF 代码之前要做的
+
+1. **C# 改动必须和 `launcher.ps1` 1:1 保持一致**——ExplorerLauncher.cs 是 PS 脚本的翻译，改一个必须同步改另一个
+2. 改完跑 `dotnet build QuickLauncher.Wpf/QuickLauncher.Wpf.csproj` 验证编译
+3. F5 跑一遍，**至少**：
+   - Add 一个新文件夹 → Save → 退出 → 重启 → 数据还在
+   - Launch 按钮产生 1 个窗口 + N 个 Tab（剪贴板原内容被恢复）
+4. **不要**改 v1.0 PS 脚本的核心序列（Ctrl+T → Ctrl+L → Ctrl+V → Enter）；要改先在这里讨论
+
+## WPF + WinForms 混用的歧义陷阱
+
+`UseWPF=true` + `UseWindowsForms=true` 同时启用时，下列类有命名空间歧义：
+- `Application` → `System.Windows.Application` vs `System.Windows.Forms.Application`
+- `Clipboard` → `System.Windows.Clipboard` vs `System.Windows.Forms.Clipboard`
+
+**强制规则**：
+- `App.xaml.cs` 顶部加 `using Application = System.Windows.Application;`（别名）
+- `ClipboardService.cs` 用完全限定名 `System.Windows.Clipboard.SetText(...)`

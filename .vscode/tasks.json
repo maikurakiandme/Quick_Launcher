@@ -1,0 +1,46 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "QuickLauncher.Wpf/QuickLauncher.Wpf.csproj", "-c", "Debug"],
+      "problemMatcher": ["$msCompile"],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "run",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "QuickLauncher.Wpf/QuickLauncher.Wpf.csproj", "-c", "Debug"],
+      "dependsOn": ["build"],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "publish:framework-dependent",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish", "QuickLauncher.Wpf/QuickLauncher.Wpf.csproj",
+        "-c", "Release", "-r", "win-x64",
+        "--self-contained", "false",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true"
+      ]
+    },
+    {
+      "label": "publish:self-contained",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "publish", "QuickLauncher.Wpf/QuickLauncher.Wpf.csproj",
+        "-c", "Release", "-r", "win-x64",
+        "--self-contained", "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:EnableCompressionInSingleFile=true"
+      ]
+    }
+  ]
+}

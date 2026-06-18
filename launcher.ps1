@@ -1,0 +1,249 @@
+# Quick Launcher - SendKeys simulation
+# No QTTabBar needed. Simulates Ctrl+T + path + Enter on native Win11 explorer.
+# 1. Start explorer.exe with the first folder
+# 2. For each remaining folder: Ctrl+T, type path, Enter
+
+$ErrorActionPreference = "Continue"
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$configPath = Join-Path $scriptDir "folders.json"
+$logPath = Join-Path $scriptDir "launcher.log"
+
+"=== Quick Launcher (SendKeys) at $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" | Out-File $logPath -Encoding UTF8
+
+function Log($msg) {
+    Write-Host $msg
+    $msg | Out-File $logPath -Append -Encoding UTF8
+}
+
+# Win32 API (single-quoted here-string avoids PS evaluating [] as attributes)
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+
+public class CabinetInfo {
+    public IntPtr Hwnd;
+    public uint Pid;
+    public string Title;
+}
+
+public class Win32 {
+    [DllImport("user32.dll")]
+    public static extern bool EnumWindows(EnumWindowsProc enumProc, IntPtr lParam);
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    public static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+    public const int SW_RESTORE = 9;
+
+    // Enumerate all visible top-level windows with class CabinetWClass
+    public static List<CabinetInfo> FindCabinetWindows() {
+        var list = new List<CabinetInfo>();
+        EnumWindows((hWnd, lParam) => {
+            if (!IsWindowVisible(hWnd)) return true;
+            var classBuf = new StringBuilder(256);
+            GetClassName(hWnd, classBuf, 256);
+            if (classBuf.ToString() != "CabinetWClass") return true;
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            var titleBuf = new StringBuilder(512);
+            GetWindowText(hWnd, titleBuf, 512);
+            list.Add(new CabinetInfo {
+                Hwnd = hWnd,
+                Pid = pid,
+                Title = titleBuf.ToString()
+            });
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+}
+'@ -ErrorAction SilentlyContinue
+
+Add-Type -AssemblyName System.Windows.Forms
+
+# Read config
+if (-not (Test-Path $configPath)) {
+    Log "[ERROR] Config not found: $configPath"
+    return
+}
+
+try {
+    $config = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+} catch {
+    Log "[ERROR] JSON parse failed: $_"
+    return
+}
+
+$folders = $config.folders
+if (-not $folders -or $folders.Count -eq 0) {
+    Log "[WARN] No folders configured"
+    return
+}
+
+Log "Folders to open as Tabs:"
+foreach ($f in $folders) {
+    $exists = Test-Path $f
+    if ($exists) { Log "  [OK]   $f" } else { Log "  [MISS] $f" }
+}
+
+$validFolders = @($folders | Where-Object { Test-Path $_ })
+if ($validFolders.Count -eq 0) {
+    Log "[ERROR] No valid folders to open"
+    return
+}
+$tabCount = $validFolders.Count - 1
+Log "Will open 1 window + $tabCount new tab(s)"
+
+# SendKeys special-character escaping
+function Escape-SendKeys([string]$text) {
+    $r = $text
+    $r = $r -replace '\+',  '{+}'
+    $r = $r -replace '\^',  '{^}'
+    $r = $r -replace '%',   '{%}'
+    $r = $r -replace '~',   '{~}'
+    $r = $r -replace '\(',  '{(}'
+    $r = $r -replace '\)',  '{)}'
+    $r = $r -replace '\{',  '{{}'
+    $r = $r -replace '\}',  '}}'
+    $r = $r -replace '\[',  '{[}'
+    $r = $r -replace '\]',  '{]}'
+    return $r
+}
+
+# Start first explorer (do NOT use -PassThru; explorer double-forks, MainWindowHandle ends up empty)
+$firstFolder = $validFolders[0]
+Log ""
+Log "[1] Starting first explorer: $firstFolder"
+Start-Process explorer.exe -ArgumentList "`"$firstFolder`""
+
+# Allow ourselves to take foreground (helps SetForegroundWindow succeed in Win11)
+[Win32]::AllowSetForegroundWindow([uint32][System.Diagnostics.Process]::GetCurrentProcess().Id) | Out-Null
+
+# Wait for explorer to fully load (Win11 25H2 is slower; give 4s baseline)
+Log "[2] Waiting 4s for explorer to load..."
+Start-Sleep -Milliseconds 4000
+
+# Find the new explorer window by enumerating all CabinetWClass windows
+Log "[3] Finding explorer window (CabinetWClass enumeration)..."
+$hwnd = [System.IntPtr]::Zero
+$foundPid = 0
+for ($retry = 0; $retry -lt 30; $retry++) {
+    $cabinets = [Win32]::FindCabinetWindows()
+    if ($cabinets.Count -gt 0) {
+        $hwnd = $cabinets[0].Hwnd
+        $foundPid = $cabinets[0].Pid
+        $foundTitle = $cabinets[0].Title
+        break
+    }
+    Log "    Retry $retry - no CabinetWClass yet, waiting 1s..."
+    Start-Sleep -Milliseconds 1000
+}
+Log "    Window handle: $hwnd  PID: $foundPid  Title: $foundTitle"
+if ($hwnd -eq [System.IntPtr]::Zero) {
+    Log "[ERROR] Could not find CabinetWClass window. Explorer failed to start?"
+    return
+}
+
+# Bring to foreground
+Log "[4] Bringing window to foreground"
+[Win32]::ShowWindow($hwnd, [Win32]::SW_RESTORE) | Out-Null
+[Win32]::BringWindowToTop($hwnd) | Out-Null
+[Win32]::SetForegroundWindow($hwnd) | Out-Null
+Start-Sleep -Milliseconds 800
+
+$fgHwnd = [Win32]::GetForegroundWindow()
+if ($fgHwnd -eq $hwnd) {
+    Log "    OK - explorer is in foreground"
+} else {
+    Log "    [WARN] Explorer NOT in foreground (got $fgHwnd, want $hwnd)"
+    Log "            SendKeys may not work. Please click explorer window once."
+}
+
+# Add remaining folders as new Tabs
+for ($i = 1; $i -lt $validFolders.Count; $i++) {
+    $folder = $validFolders[$i]
+    Log ""
+    Log "[5.$i] Adding new Tab: $folder"
+
+    # Re-foreground
+    [Win32]::SetForegroundWindow($hwnd) | Out-Null
+    Start-Sleep -Milliseconds 200
+
+    # Ctrl+T (new tab)
+    Log "      Sending Ctrl+T..."
+    [System.Windows.Forms.SendKeys]::SendWait("^t")
+    Start-Sleep -Milliseconds 800
+
+    # Ctrl+L (force focus into address bar - otherwise SendKeys routes to Cortana)
+    Log "      Sending Ctrl+L (focus address bar)..."
+    [System.Windows.Forms.SendKeys]::SendWait("^l")
+    Start-Sleep -Milliseconds 400
+
+    # Paste path via clipboard (avoids Chinese IME intercepting `\` as `,`)
+    $savedClip = $null
+    try {
+        if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+            $savedClip = [System.Windows.Forms.Clipboard]::GetText()
+        }
+    } catch { }
+    try {
+        [System.Windows.Forms.Clipboard]::SetText($folder)
+        Start-Sleep -Milliseconds 100
+        Log "      Pasting path (Ctrl+V)..."
+        [System.Windows.Forms.SendKeys]::SendWait("^v")
+        Start-Sleep -Milliseconds 300
+    } finally {
+        # Restore original clipboard
+        if ($null -ne $savedClip) {
+            try { [System.Windows.Forms.Clipboard]::SetText($savedClip) } catch { }
+        }
+    }
+
+    # Enter
+    Log "      Sending Enter..."
+    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+    Start-Sleep -Milliseconds 1500
+}
+
+# Final foreground
+[Win32]::SetForegroundWindow($hwnd) | Out-Null
+[Win32]::BringWindowToTop($hwnd) | Out-Null
+
+Log ""
+Log "===== Done ====="
+Log "Requested: 1 window + $tabCount new tab(s)"
+Log ""
+Log "Verification checklist:"
+Log "  [1] ONE explorer window?"
+Log "  [2] Tab bar shows $($validFolders.Count) tabs?"
+Log "  [3] Tab paths correct?"
+Log ""
+Log "If SendKeys lost focus, click explorer once and press Ctrl+T manually."
