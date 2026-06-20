@@ -15,5 +15,5 @@ public sealed class FolderGroup : ObservableObject
     }
 
     [JsonPropertyName("folders")]
-    public ObservableCollection<FolderItem> Folders { get; } = new();
+    public ObservableCollection<FolderItem> Folders { get; set; } = new();
 }

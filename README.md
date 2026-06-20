@@ -51,7 +51,9 @@
 
 | 症状 | 修法 |
 |---|---|
+| WPF 启动后 ComboBox 显示 "默认" 但 DataGrid 空、状态栏 "Loaded 1 group(s), active: 默认 (0 folders)" | `FolderGroup.Folders` 必须是 public setter（`{ get; set; }`），不能用 init-only getter——`System.Text.Json` 在 `PropertyNameCaseInsensitive` 模式下对 init-only 集合返回 0 items。完整根因看 CLAUDE.md "System.Text.Json 已知陷阱" |
 | WPF 启动后 ComboBox / DataGrid 全空，状态栏 "Empty or invalid folders.json" | 这是 v3 schema 字段名大小写问题（看 CLAUDE.md "故障排查"对应行） |
+| 改了根目录 `folders.json`，但 Debug / Release / publish 启动看到的还是旧内容 | `MainViewModel.ConfigPath` 现在 BaseDirectory 优先、BaseDirectory 缺失时向上找项目根——所以删掉 `bin/.../folders.json` 让向上找生效 |
 | WPF 编译错 `Application` / `Clipboard` 歧义 | WPF + WinForms 混用已知问题，看 CLAUDE.md "WPF + WinForms 混用的歧义陷阱" |
 | 弹窗一闪而过 | 双击 `run.bat` 而不是 `launcher.ps1` |
 | 开了多个独立窗口 | 重新跑一次（explorer 已常驻会快） |

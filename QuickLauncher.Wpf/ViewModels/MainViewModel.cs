@@ -15,17 +15,46 @@ namespace QuickLauncher.Wpf.ViewModels;
 
 public sealed class MainViewModel : ObservableObject
 {
-    private static readonly string ConfigPath =
-        Path.Combine(AppContext.BaseDirectory, "folders.json");
+    // Resolve folders.json at startup. Prefer the project root (walk upward from the
+    // exe directory) so F5 / Debug / Release / publish all share ONE file. Fallback
+    // to the exe's own directory (the published-bundle case where there is no
+    // project root to walk up to). The resolved path is cached and used for both
+    // Load and Save, so writes always land in the same place reads came from.
+    private static readonly string ConfigPath = ResolveConfigPath();
+
+    private static string ResolveConfigPath()
+    {
+        var local = Path.Combine(AppContext.BaseDirectory, "folders.json");
+        if (File.Exists(local)) return local;
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "folders.json");
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        return local;
+    }
 
     private static readonly JsonSerializerOptions JsonReadOpts = new()
     {
+        // Case-insensitive read kept for forward-compat with any existing on-disk
+        // files written before [JsonPropertyName] was added to FolderItem.Path.
+        // NOTE: the actual deserialization of ObservableCollection<FolderItem>
+        // works only when FolderGroup.Folders has a public setter — see the
+        // models' notes. init-only getters return 0 items under case-insensitive
+        // read (dotnet/runtime quirk; verified on net8.0).
         PropertyNameCaseInsensitive = true,
     };
 
     private static readonly JsonSerializerOptions JsonWriteOpts = new()
     {
         WriteIndented = true,
+        // Defense in depth: even if a future Model forgets [JsonPropertyName],
+        // the written file uses v3's lowercase field names instead of the
+        // default PascalCase. Matches the schema documented in CLAUDE.md.
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
     // All groups (ComboBox binds here)

@@ -100,6 +100,7 @@ Quick_Launcher/
 - **不要在 folders.json 路径里用网络盘 UNC 路径**（`\\server\share`）—— 启动慢，容易超时
 - **PowerShell 5.1** 兼容性是硬要求（Windows 默认 PS），脚本不能依赖 PS 7+ 特性
 - **JSON 字段名必须小写**——`System.Text.Json` 默认 PascalCase 序列化会让 WPF 写出的 JSON 自己读不回（自残循环）。所有 Model 都用 `[JsonPropertyName("lowercase")]` 锁定
+- **Model 集合属性必须 public setter（`{ get; set; }`），不能用 init-only getter**——`{ get; }` + `PropertyNameCaseInsensitive = true` 时 `System.Text.Json` 会反序列化出 0 items（dotnet/runtime quirk）。详见下面 "System.Text.Json 已知陷阱"
 - **C# Models 和 v1.0 PS 读 schema 逻辑必须 1:1**——v1.0 PS 读 `groups[activeGroup].folders` 与 C# 一样；改一个必须同步
 
 ## 故障排查
@@ -108,13 +109,22 @@ Quick_Launcher/
 |---|---|---|
 | WPF 启动崩溃 / 编译错 `Application` 歧义 | 同时引用了 WPF 和 WinForms | App.xaml.cs 顶部用 `using Application = System.Windows.Application;` |
 | WPF 启动崩溃 / 编译错 `Clipboard` 歧义 | 同上 | ClipboardService.cs 用完全限定名 `System.Windows.Clipboard.XXX()` |
+| WPF 启动后 ComboBox 显示 "默认"，但 DataGrid 空、状态栏 "Loaded 1 group(s), active: 默认 (0 folders)" | `FolderGroup.Folders` 是 init-only getter（`{ get; }`）—— 配合 `JsonReadOpts.PropertyNameCaseInsensitive = true` 时 System.Text.Json 反序列化返回 0 items（dotnet/runtime quirk, .NET 8 已复现） | `FolderGroup.Folders` 必须用 `{ get; set; }`（public setter）。`FolderItem.Path` 必须标 `[JsonPropertyName("path")]`（同其他 Model 锁小写）。 |
 | WPF 启动后 ComboBox 空、DataGrid 空、状态栏 "Empty or invalid folders.json" | WPF 写出的 v3 字段是大写（System.Text.Json 默认 PascalCase），Load 找不到 | Models 已用 `[JsonPropertyName("lowercase")]` 锁定；删 `bin/.../folders.json` 让根 `folders.json` 重新同步 |
+| 改了根目录 `folders.json`，但 Debug / Release / publish 启动看到的还是旧内容 | `csproj` 把根目录的 `folders.json` 复制到每个 `bin/...` 目录；Save 写在 BaseDirectory | `MainViewModel.ConfigPath` 现在**优先用 BaseDirectory**（publish 拷到任何地方都能跑），**BaseDirectory 不存在时向上找**项目根的 `folders.json`（共享一份） |
 | 弹窗一闪而过（PowerShell 入口） | 双击了 `launcher.ps1` 而不是 `run.bat` | 双击 `run.bat` |
 | 开了多个独立窗口，Tab 没合并 | 第一个 explorer 还没加载完，SendKeys 路由错 | 重新跑一次（explorer 已常驻，速度会快） |
 | Tab 路径里 `\` 变 `、` | 中文输入法拦截 | launcher 已用剪贴板粘贴绕过；如果还出现，临时切到英文输入法再跑 |
 | 某个路径 [MISS] 跳过 | 路径不存在或拼错 | 检查 `folders.json` 里的拼写、盘符是否存在 |
 | 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
 | v1.0 PS 读 v3 时只跑一个组 | `activeGroup` 名字拼错 / 组里没 folders | 检查 `folders.json` 的 `activeGroup` 字段 |
+
+## System.Text.Json 已知陷阱（避免重复踩）
+
+- **`ObservableCollection<T>` 嵌套在 `List<Group>` 里 + init-only getter + `PropertyNameCaseInsensitive = true` → 反序列化返回 0 items**。已复现 net8.0 / net10.0。
+  - 解药：集合属性**必须**有 public setter（`{ get; set; } = new();`）。`private set` 也不行；`[JsonInclude]` 也不行；去掉 `PropertyNameCaseInsensitive` 也不行（仍读 0）。
+  - 推论：Model 集合属性要序列化时**不能用 init-only getter**。
+- **JSON 字段名小写是硬要求**：`System.Text.Json` 默认 PascalCase 序列化；Model 必须用 `[JsonPropertyName("lowercase")]` 锁，否则自残循环（写出大写 → 自己读不回）。`JsonWriteOpts` 已加 `PropertyNamingPolicy = JsonNamingPolicy.CamelCase` 作兜底，但**所有 Model 仍应显式标 JsonPropertyName**——这是防御性双保险。
 
 ## 可能的扩展（未实现，先记录）
 
