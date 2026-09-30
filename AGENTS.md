@@ -31,7 +31,7 @@ Quick_Launcher/
 │   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher
 │   └── ViewModels/         # ObservableObject, RelayCommand, MainViewModel
 ├── README.md               # 用户快速指南
-└── CLAUDE.md               # 本文件：项目规范
+└── AGENTS.md               # 本文件：项目规范（agent 通用，所有 agent 共用）
 ```
 
 ## 跑法
@@ -146,7 +146,7 @@ Quick_Launcher/
 
 1. 先看 `launcher.log` 确认问题在哪
 2. 改完跑一次，验证还能工作
-3. 改完把改动在这里（CLAUDE.md）的"技术约束"或"故障排查"补一条说明
+3. 改完把改动在这里（AGENTS.md）的"技术约束"或"故障排查"补一条说明
 
 ## 改 WPF 代码之前要做的
 
