@@ -67,9 +67,9 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
   （内置的「默认」分组不允许重命名）
 - **工具栏**：添加、移除、上移、下移、保存
 - **启动**：一次把当前分组的全部文件夹开成资源管理器的标签
-- **设置**（右下角齿轮）：
+- **设置**（齿轮图标，在顶部「分组」下拉框右边）：
   - 外观：跟随系统 / 浅色 / 深色
-  - 启动：启动时自动打开上次分组、启动时自动检查更新
+  - 启动：启动时自动打开上次分组、启动时自动检查更新、**启动完成后自动退出程序**
   - 关于：版本号、检查更新、打开发布页
 - **状态提示**：保存、增删文件夹、启动进度等反馈以浮层提示条的形式出现在列表左下角，几秒后自动消失
 
@@ -131,13 +131,16 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 {
   "theme": "System",
   "autoLaunchOnStartup": false,
-  "checkUpdateOnStartup": false
+  "checkUpdateOnStartup": false,
+  "autoExitAfterLaunch": false
 }
 ```
 
 - `theme`：`System`（跟随系统）/ `Light` / `Dark`
 - `autoLaunchOnStartup`：启动应用后自动打开上次分组
 - `checkUpdateOnStartup`：启动时自动检查更新（默认关闭）
+- `autoExitAfterLaunch`：标签全部开好后自动退出程序（默认关闭）。
+  **只有成功打开资源管理器窗口才会退出**；启动失败或被中止都会把窗口留着。
 
 ## 工作原理
 

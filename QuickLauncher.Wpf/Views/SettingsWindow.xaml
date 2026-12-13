@@ -4,8 +4,8 @@
         xmlns:vm="clr-namespace:QuickLauncher.Wpf.ViewModels"
         xmlns:loc="clr-namespace:QuickLauncher.Wpf.Localization"
         Title="{x:Static loc:Strings.SettingsTitle}"
-        Height="560" Width="580"
-        MinHeight="460" MinWidth="500"
+        Height="620" Width="580"
+        MinHeight="520" MinWidth="500"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResize"
         ShowInTaskbar="False"
@@ -84,6 +84,16 @@
                                        Style="{StaticResource FluentBodyText}" Margin="0,0,16,0" />
                             <ToggleButton Grid.Column="1" Style="{StaticResource FluentToggleSwitch}"
                                           IsChecked="{Binding CheckUpdateOnStartup, Mode=TwoWay}" />
+                        </Grid>
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{x:Static loc:Strings.LabelAutoExit}" VerticalAlignment="Center"
+                                       Style="{StaticResource FluentBodyText}" Margin="0,0,16,0" />
+                            <ToggleButton Grid.Column="1" Style="{StaticResource FluentToggleSwitch}"
+                                          IsChecked="{Binding AutoExitAfterLaunch, Mode=TwoWay}" />
                         </Grid>
                     </StackPanel>
                 </Border>

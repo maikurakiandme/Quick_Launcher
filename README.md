@@ -79,9 +79,10 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
   its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
 - **启动** (Launch) - opens every folder of the current group as Explorer tabs
-- **设置** (Settings, gear icon in the bottom right):
+- **设置** (Settings, gear icon next to the group dropdown):
   - Appearance: follow the system / light / dark
-  - Startup: launch the last group on startup, check for updates on startup
+  - Startup: launch the last group on startup, check for updates on startup,
+    **quit the app once the tabs are open**
   - About: version, check for updates, open the releases page
 - **Status toasts** - save / add / launch feedback shows up as a floating toast in
   the bottom left of the list and fades away after a few seconds
@@ -147,13 +148,17 @@ time, so it also just works out of the box.
 {
   "theme": "System",
   "autoLaunchOnStartup": false,
-  "checkUpdateOnStartup": false
+  "checkUpdateOnStartup": false,
+  "autoExitAfterLaunch": false
 }
 ```
 
 - `theme`: `System` (follow the system), `Light` or `Dark`
 - `autoLaunchOnStartup`: open the last group as soon as the app starts
 - `checkUpdateOnStartup`: check for updates on startup (off by default)
+- `autoExitAfterLaunch`: quit the app once every tab has been opened (off by
+  default). The app only quits when the Explorer window really opened - a failed
+  or cancelled launch keeps the window on screen.
 
 ## How it works
 

@@ -26,6 +26,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(AppTheme.System, settings.Theme);
         Assert.False(settings.AutoLaunchOnStartup);
         Assert.False(settings.CheckUpdateOnStartup);
+        Assert.False(settings.AutoExitAfterLaunch);
     }
 
     [Fact]
@@ -48,6 +49,7 @@ public sealed class SettingsTests : IDisposable
         settings.Theme = AppTheme.Dark;
         settings.AutoLaunchOnStartup = true;
         settings.CheckUpdateOnStartup = true;
+        settings.AutoExitAfterLaunch = true;
         SettingsService.Save(settings, path);
 
         var reloaded = SettingsService.Load(path);
@@ -55,6 +57,20 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(AppTheme.Dark, reloaded.Theme);
         Assert.True(reloaded.AutoLaunchOnStartup);
         Assert.True(reloaded.CheckUpdateOnStartup);
+        Assert.True(reloaded.AutoExitAfterLaunch);
+    }
+
+    [Fact]
+    public void Writes_auto_exit_flag_in_lowercase()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        var settings = SettingsService.Load(path);
+        settings.AutoExitAfterLaunch = true;
+        SettingsService.Save(settings, path);
+
+        var json = File.ReadAllText(path);
+
+        Assert.Contains("\"autoExitAfterLaunch\"", json);
     }
 
     [Fact]

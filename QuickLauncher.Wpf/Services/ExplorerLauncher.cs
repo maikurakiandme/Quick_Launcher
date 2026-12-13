@@ -28,26 +28,35 @@ public sealed class ExplorerLauncher
     private static string ExplorerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
-    public async Task LaunchAsync(IReadOnlyList<string> folders, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// 打开一个资源管理器窗口，并把其余目录加成 Tab。
+    ///
+    /// 返回值说明这次启动到底成没成（调用方要靠它决定要不要自动退出），
+    /// 日志里的信息不变。
+    /// </summary>
+    public async Task<LaunchResult> LaunchAsync(IReadOnlyList<string> folders, CancellationToken cancellationToken = default)
     {
         if (folders.Count == 0)
         {
             Log?.Invoke("[WARN] No folders configured");
-            return;
+            return new LaunchResult { Requested = 0, Failure = LaunchFailure.NoFolders };
         }
 
         Log?.Invoke("Folders to open as Tabs:");
         var valid = new List<string>();
+        var skipped = 0;
         foreach (var f in folders)
         {
             if (PathRules.IsNetworkPath(f))
             {
                 Log?.Invoke($"  [SKIP] {f}  (network path - skipped on purpose)");
+                skipped++;
                 continue;
             }
             if (!PathRules.IsUsablePath(f))
             {
                 Log?.Invoke($"  [SKIP] {f}  (not an absolute path)");
+                skipped++;
                 continue;
             }
             if (Directory.Exists(f))
@@ -58,12 +67,13 @@ public sealed class ExplorerLauncher
             else
             {
                 Log?.Invoke($"  [MISS] {f}");
+                skipped++;
             }
         }
         if (valid.Count == 0)
         {
             Log?.Invoke("[ERROR] No valid folders to open");
-            return;
+            return new LaunchResult { Requested = folders.Count, Skipped = skipped, Failure = LaunchFailure.NoValidFolders };
         }
 
         var tabCount = valid.Count - 1;
@@ -97,7 +107,7 @@ public sealed class ExplorerLauncher
         if (target is null)
         {
             Log?.Invoke("[ERROR] Could not find CabinetWClass window. Explorer failed to start?");
-            return;
+            return new LaunchResult { Requested = folders.Count, Opened = 0, Skipped = skipped, Failure = LaunchFailure.WindowNotFound };
         }
 
         var hwnd = target.Hwnd;
@@ -193,6 +203,14 @@ public sealed class ExplorerLauncher
 
         Log?.Invoke("===== Done =====");
         Log?.Invoke($"Requested: 1 window + {tabCount} new tab(s)");
+
+        return new LaunchResult
+        {
+            Requested = folders.Count,
+            Opened = valid.Count,
+            Skipped = skipped,
+            Failure = LaunchFailure.None,
+        };
     }
 
     /// <summary>

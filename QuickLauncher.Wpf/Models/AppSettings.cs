@@ -25,6 +25,7 @@ public sealed class AppSettings : ObservableObject
     private AppTheme _theme = AppTheme.System;
     private bool _autoLaunchOnStartup;
     private bool _checkUpdateOnStartup;
+    private bool _autoExitAfterLaunch;
 
     /// <summary>界面主题。</summary>
     [JsonPropertyName("theme")]
@@ -48,5 +49,16 @@ public sealed class AppSettings : ObservableObject
     {
         get => _checkUpdateOnStartup;
         set => SetField(ref _checkUpdateOnStartup, value);
+    }
+
+    /// <summary>
+    /// 启动（开 Tab）完成后自动退出程序（默认关闭）。
+    /// 只有成功打开资源管理器窗口才会退出；失败或被中止都留在窗口里报错。
+    /// </summary>
+    [JsonPropertyName("autoExitAfterLaunch")]
+    public bool AutoExitAfterLaunch
+    {
+        get => _autoExitAfterLaunch;
+        set => SetField(ref _autoExitAfterLaunch, value);
     }
 }

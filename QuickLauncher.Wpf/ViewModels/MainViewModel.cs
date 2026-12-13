@@ -187,6 +187,17 @@ public sealed class MainViewModel : ObservableObject
     private readonly List<FolderGroup> _subscribedGroups = new();
     private readonly PropertyChangedEventHandler _groupChangedHandler;
 
+    /// <summary>启动成功后延迟多久退出程序（毫秒）。</summary>
+    public const int AutoExitDelayMs = 1500;
+
+    /// <summary>
+    /// 该退出程序了。
+    ///
+    /// ViewModel 不直接调 Application.Shutdown（那是窗口层的事），
+    /// 由 MainWindow 订阅这个事件后执行。
+    /// </summary>
+    public event Action? AutoExitRequested;
+
     /// <summary>Log file next to the config - helps when users report problems.</summary>
     private string LogFilePath => Path.Combine(
         Path.GetDirectoryName(_configPath) ?? AppContext.BaseDirectory, "quicklauncher.log");
@@ -575,8 +586,25 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             var folderPaths = ActiveGroup.Folders.Select(f => f.Path).ToList();
-            await launcher.LaunchAsync(folderPaths, _launchCts.Token);
-            ShowStatus(Strings.Fmt(Strings.StatusDone, ActiveGroup.Name));
+            var result = await launcher.LaunchAsync(folderPaths, _launchCts.Token);
+
+            if (!result.Succeeded)
+            {
+                // 失败时**不能**退出：窗口得留着，用户才看得到错在哪。
+                ShowStatus(DescribeFailure(result.Failure), sticky: true);
+                WriteLog($"[ERROR] launch failed: {result.Failure}");
+                return;
+            }
+
+            ShowStatus(result.Skipped > 0
+                ? Strings.Fmt(Strings.StatusDoneWithSkipped, ActiveGroup.Name, result.Skipped)
+                : Strings.Fmt(Strings.StatusDone, ActiveGroup.Name));
+
+            if (AutoExitPolicy.ShouldExit(SettingsService.Current.AutoExitAfterLaunch, result))
+            {
+                WriteLog("Auto exit enabled -> closing app.");
+                await ExitAfterLaunchAsync();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -593,6 +621,28 @@ public sealed class MainViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    /// <summary>
+    /// 启动成功后等一小会儿再退出。
+    ///
+    /// 延迟的意义：让用户看到「已完成」的状态提示，
+    /// 也给 explorer 一点缓冲（最后一个 Tab 的回车刚发出去）。
+    /// </summary>
+    private async Task ExitAfterLaunchAsync()
+    {
+        ShowStatus(Strings.StatusExitingSoon);
+        await Task.Delay(AutoExitDelayMs).ConfigureAwait(true);
+        AutoExitRequested?.Invoke();
+    }
+
+    /// <summary>把启动失败的原因翻译成人话。</summary>
+    private static string DescribeFailure(LaunchFailure failure) => failure switch
+    {
+        LaunchFailure.NoFolders => Strings.StatusLaunchNoFolders,
+        LaunchFailure.NoValidFolders => Strings.StatusLaunchNoValidFolders,
+        LaunchFailure.WindowNotFound => Strings.StatusLaunchNoWindow,
+        _ => Strings.Fmt(Strings.StatusLaunchFailed, failure.ToString()),
+    };
 
     /// <summary>
     /// 启动即自动执行一次（设置里的「启动时自动打开上次分组」）。

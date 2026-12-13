@@ -215,6 +215,7 @@
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource FluentAccentButton}"
+                        AutomationProperties.AutomationId="LaunchButton"
                         Command="{Binding LaunchCommand}"
                         ToolTip="{x:Static loc:Strings.TipLaunch}"
                         MinWidth="96">

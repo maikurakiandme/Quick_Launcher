@@ -231,6 +231,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
   | `theme` | `"System"` / `"Light"` / `"Dark"` | 界面主题，默认 `System` |
   | `autoLaunchOnStartup` | bool | 启动应用后自动打开上次分组 |
   | `checkUpdateOnStartup` | bool | 启动时自动检查更新（默认关，避免未经允许联网） |
+  | `autoExitAfterLaunch` | bool | 启动（开 Tab）完成后自动退出程序（默认关） |
 - 写入用原子写（临时文件 + `File.Replace`），文件损坏时回退默认值，**不能因为设置坏了导致应用起不来**
 - 同样 git 忽略
 
@@ -301,6 +302,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **日志**：PS 入口写 `launcher.log`，WPF 入口写 `quicklauncher.log`，都在配置文件旁边
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
 - **界面改动**：先读上面的「Fluent 设计规范」，改完跑一次截图自检（`tools/screenshot.ps1`）
+- **「启动完成后自动退出」改完要跑端到端**：`powershell -ExecutionPolicy Bypass -File tools/test-auto-exit.ps1 -Mode On`
+  （真点一次「启动」，验证程序自己退出了）和 `-Mode Off`（验证它没退出）。
+  该脚本会临时改 bin 目录里的 settings.json，跑完自动还原
 - **主窗口布局约定**：没有页头标题区，也没有底部固定状态栏——
   顶部直接是「分组」工具行，底部只有命令栏（添加/移除/上移/下移 + 停止/保存/启动）。
   **设置齿轮放在顶部工具行，紧挨「分组」下拉框右侧**（不跟主操作按钮挤在底部命令栏里），
@@ -309,6 +313,17 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
   4 秒自动消失；错误类用 `sticky: true` 常驻）。加载完成这类"日常状态"
   不弹提示（`Status` 只赋值、不调 `ShowStatus`），别再加回固定状态栏。
 - **设置面板**：只保留「外观 / 启动 / 关于」三块，不暴露配置文件路径
+  - 「启动」块有三个开关：启动时自动打开上次分组 / 启动时自动检查更新 /
+    **启动完成后自动退出程序**（`autoExitAfterLaunch`）
+- **自动退出规则**（v1.4.0 新增，判定逻辑集中在 `Services/AutoExitPolicy.cs`）：
+  - **只有成功打开资源管理器窗口才退出**（`LaunchResult.Succeeded`）
+  - 失败（没路径 / 路径全不存在 / 没找到窗口）或被用户「停止」→ **不退出**，
+    留在窗口里报错，否则用户看不到出错原因就发现程序没了
+  - 成功后**等 1.5 秒**再退（`MainViewModel.AutoExitDelayMs`），
+    让用户看到「已完成」的状态提示，也给 explorer 一点缓冲
+  - 手动点「启动」和设置里的「启动时自动打开上次分组」走同一条路径，行为一致
+  - 退出由 `MainWindow` 收 `MainViewModel.AutoExitRequested` 事件后调
+    `Application.Current.Shutdown()`——ViewModel 不直接碰 Application
 - **更新链路改动**：先读「安装包与更新」；改完必须跑 `IncrementalUpdateTests` 与 `UpdateHelperTests`
   （助手是真跑一个子进程的，不是假测）
 - **更新链路改动还要跑一次离线端到端**：`powershell -ExecutionPolicy Bypass -File tools/test-update-local.ps1`
@@ -321,6 +336,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 下面这些是经过几轮验证才稳定的，改了可能就坏：
 
 - **不要改 launcher.ps1 里的调用序列**（Ctrl+T → Ctrl+L → 剪贴板粘贴 → Enter）—— 这套是绕开中文 IME 拦截 `\` 字符的关键
+- **PS 入口本来就是「启动完就退出」**（run.bat 的控制台窗口自己关），所以设置里的
+  「启动完成后自动退出」只影响 WPF 入口——两边行为天然一致，不用改 PS 脚本
 - **不要装第三方软件**（QTTabBar 等）—— 走原生 Win11 路径，避免兼容性问题
 - **不要在 folders.json 路径里用网络盘 UNC 路径**（`\\server\share`）—— 启动慢、容易超时，且会触发 SMB 认证泄露凭据。**代码层已强制拒绝**（`PathRules`，C#/PS 同步）
 - **剪贴板必须全格式快照**（`ClipboardService.Capture()`）—— 只存文本会把用户复制的文件/图片永久清掉
@@ -402,6 +419,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ## 可能的扩展（未实现，先记录）
 
 要加任何一个前，先在这里加一行计划：
+
+- **启动完成后自动退出程序**：v1.4.0 已实现 — 设置里可选，失败不退出
 
 - **多预设组**（标签组）：v3.0 已实现 — UI 上能切换不同 folders 集合，schema 升级
 - **系统托盘**：常驻托盘，右键选预设

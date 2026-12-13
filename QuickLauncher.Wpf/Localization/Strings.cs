@@ -83,8 +83,13 @@ public static class Strings
     public const string StatusDefaultGroupNotRenamable = "默认分组不能重命名。";
     public const string StatusRenamed = "已重命名：{0} → {1}";
     public const string StatusDone = "完成（分组：{0}）。";
+    public const string StatusDoneWithSkipped = "完成（分组：{0}，{1} 个路径不存在或被跳过）。";
     public const string StatusStopped = "已停止。";
     public const string StatusLaunchFailed = "启动失败：{0}";
+    public const string StatusLaunchNoFolders = "这个分组里还没有文件夹。";
+    public const string StatusLaunchNoValidFolders = "没有可用的目录（路径不存在，或都是网络盘）。";
+    public const string StatusLaunchNoWindow = "没能打开资源管理器窗口。";
+    public const string StatusExitingSoon = "启动完成，即将退出程序……";
     public const string StatusStopping = "正在停止……";
     public const string StatusAutoLaunched = "已按设置自动打开上次分组。";
 
@@ -100,6 +105,7 @@ public static class Strings
     public const string SectionStartup = "启动";
     public const string LabelAutoLaunch = "启动时自动打开上次分组";
     public const string LabelAutoCheckUpdate = "启动时自动检查更新";
+    public const string LabelAutoExit = "启动完成后自动退出程序";
 
     public const string SectionAbout = "关于";
     public const string LabelVersion = "当前版本";

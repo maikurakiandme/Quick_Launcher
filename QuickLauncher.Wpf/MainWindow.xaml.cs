@@ -8,6 +8,7 @@ using QuickLauncher.Wpf.Services;
 using QuickLauncher.Wpf.Theme;
 using QuickLauncher.Wpf.ViewModels;
 using QuickLauncher.Wpf.Views;
+using Application = System.Windows.Application;
 
 namespace QuickLauncher.Wpf;
 
@@ -21,7 +22,14 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         ThemeManager.ThemeChanged += OnThemeChanged;
         Loaded += OnLoaded;
+
+        // 启动完成后自动退出（设置里可选）：ViewModel 只发信号，关窗口是窗口层的事。
+        if (DataContext is MainViewModel vm)
+            vm.AutoExitRequested += OnAutoExitRequested;
     }
+
+    /// <summary>自动退出的信号：直接关掉整个应用。</summary>
+    private void OnAutoExitRequested() => Application.Current.Shutdown();
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {

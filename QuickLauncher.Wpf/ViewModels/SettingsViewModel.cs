@@ -42,6 +42,7 @@ public sealed class SettingsViewModel : ObservableObject
     private ThemeOption _themeOption;
     private bool _autoLaunchOnStartup;
     private bool _checkUpdateOnStartup;
+    private bool _autoExitAfterLaunch;
     private string _updateStatus = Strings.UpdateIdle;
     private double _updateProgress;
     private bool _isUpdating;
@@ -60,6 +61,7 @@ public sealed class SettingsViewModel : ObservableObject
         _themeOption = ThemeOptions.FirstOrDefault(o => o.Mode == _settings.Theme) ?? ThemeOptions[0];
         _autoLaunchOnStartup = _settings.AutoLaunchOnStartup;
         _checkUpdateOnStartup = _settings.CheckUpdateOnStartup;
+        _autoExitAfterLaunch = _settings.AutoExitAfterLaunch;
 
         CheckUpdateCommand = new RelayCommand(async _ => await CheckUpdateAsync(), _ => !IsUpdating);
         OpenReleasesCommand = new RelayCommand(_ => OpenReleases());
@@ -106,6 +108,20 @@ public sealed class SettingsViewModel : ObservableObject
             if (SetField(ref _checkUpdateOnStartup, value))
             {
                 _settings.CheckUpdateOnStartup = value;
+                SaveSettings();
+            }
+        }
+    }
+
+    /// <summary>启动（开 Tab）完成后自动退出程序。</summary>
+    public bool AutoExitAfterLaunch
+    {
+        get => _autoExitAfterLaunch;
+        set
+        {
+            if (SetField(ref _autoExitAfterLaunch, value))
+            {
+                _settings.AutoExitAfterLaunch = value;
                 SaveSettings();
             }
         }
