@@ -182,8 +182,7 @@ public sealed class IncrementalUpdateTests : IDisposable
 
     [Fact]
     public void The_patch_asset_is_found_by_its_suffix()
-    {
-        var release = UpdateService.ParseRelease("""
+    {        var release = UpdateService.ParseRelease("""
         {
           "tag_name": "v1.3.0",
           "assets": [
@@ -201,5 +200,28 @@ public sealed class IncrementalUpdateTests : IDisposable
         var portable = AppUpdateService.FindPortableExe(release);
         Assert.NotNull(portable);
         Assert.EndsWith(".exe", portable!.Name);
+    }
+
+    [Fact]
+    public async Task A_failed_download_is_reported_instead_of_falling_back_to_the_full_installer()
+    {
+        var install = MakeInstallDir("dll-v1", "10.0.1");
+        var handler = new ThrowingHandler();
+        var service = new UpdateService(new System.Net.Http.HttpClient(handler));
+
+        var asset = new ReleaseAsset("app.zip", "https://example.com/app.zip", 100, null);
+        var result = await AppUpdateService.PreparePatchAsync(service, asset, install, null, default);
+
+        // 必须是 Failed：调用方据此直接报错，而不是默默去下 58MB 的整包
+        Assert.Equal(PatchStatus.Failed, result.Status);
+        Assert.NotNull(result.Error);
+    }
+
+    /// <summary>总是失败的假服务器。</summary>
+    private sealed class ThrowingHandler : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+            System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken ct)
+            => throw new System.Net.Http.HttpRequestException("network is down");
     }
 }

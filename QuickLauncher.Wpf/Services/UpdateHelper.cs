@@ -57,6 +57,10 @@ try {
     $bak = (Join-Path $TargetDir $n) + '.qlbak'
     if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue }
   }
+  # remove the temporary payload after a successful run
+  if ($SourceDir -and (Test-Path -LiteralPath $SourceDir)) {
+    Remove-Item -LiteralPath $SourceDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
   'ok' | Out-File -FilePath $ResultPath -Encoding ASCII
   if ($ExePath -and (Test-Path -LiteralPath $ExePath)) {
     Start-Process -FilePath $ExePath | Out-Null
@@ -163,6 +167,45 @@ try {
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动更新助手进程。");
         helperPid = proc.Id;
         return resultPath;
+    }
+
+    /// <summary>
+    /// 清理临时目录里的陈旧残留（.part 下载碎片、patch-* 工作目录）。
+    ///
+    /// 旧版本下载失败时会把整个安装包留在 .part 里（几十 MB），
+    /// 不清掉的话临时目录会越积越多。只动 24 小时前的，且不碰正在用的。
+    /// </summary>
+    public static void CleanupStaleTempFiles()
+    {
+        try
+        {
+            var root = Path.Combine(Path.GetTempPath(), "QuickLauncher");
+            if (!Directory.Exists(root)) return;
+
+            var cutoff = DateTime.Now.AddHours(-24);
+
+            foreach (var file in Directory.EnumerateFiles(root, "*.part"))
+            {
+                try
+                {
+                    if (File.GetLastWriteTime(file) < cutoff) File.Delete(file);
+                }
+                catch { /* best effort */ }
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(root, "patch-*"))
+            {
+                try
+                {
+                    if (Directory.GetLastWriteTime(dir) < cutoff) Directory.Delete(dir, recursive: true);
+                }
+                catch { /* best effort */ }
+            }
+        }
+        catch
+        {
+            // 清理失败不影响启动。
+        }
     }
 
     /// <summary>

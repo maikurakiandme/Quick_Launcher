@@ -212,11 +212,11 @@ public sealed class SettingsViewModel : ObservableObject
 
             // 优先走增量：只换 app 自己的那几个文件（几百 KB），不动 .NET 运行时。
             var installDir = AppContext.BaseDirectory;
-            var plan = await PrepareIncrementalAsync(service, release, installDir).ConfigureAwait(true);
+            var patch = await PrepareIncrementalAsync(service, release, installDir).ConfigureAwait(true);
 
-            if (plan is not null)
+            if (patch is not null)
             {
-                if (plan.IsEmpty)
+                if (patch.IsEmpty)
                 {
                     UpdateStatusText = Strings.UpdateAlreadyLatest;
                     return;
@@ -224,19 +224,19 @@ public sealed class SettingsViewModel : ObservableObject
 
                 var confirm = DialogHelper.ShowConfirm(
                     Strings.SectionAbout,
-                    Strings.Fmt(Strings.UpdateConfirmPatch, release.TagName, plan.Files.Count, FormatSize(plan.TotalBytes)),
+                    Strings.Fmt(Strings.UpdateConfirmPatch, release.TagName, patch.Files.Count, FormatSize(patch.TotalBytes)),
                     Strings.DlgOk);
                 if (!confirm) return;
 
                 UpdateStatusText = Strings.UpdateApplyingPatch;
-                UpdateHelper.Schedule(plan, out _);
+                UpdateHelper.Schedule(patch, out _);
 
                 // 退出应用，助手进程接手覆盖文件并重启。
                 Application.Current.Shutdown();
                 return;
             }
 
-            // 回退：整包安装（运行时变了 / 没有增量包 / 校验不过）。
+            // 回退：整包安装（运行时变了 / 没有增量包）。
             await ApplyFullInstallerAsync(service, release).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -254,7 +254,11 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 准备增量更新；返回 null 表示这条路走不通，调用方回退整包安装。
+    /// 准备增量更新。
+    ///
+    /// 返回 null 表示「没有增量包可用」（该走整包 MSI）；
+    /// 下载/校验出错时直接把错误告诉用户——
+    /// **不要**默默退回整包，那样一个网络错误会变成 58MB 的下载。
     /// </summary>
     private async Task<AppUpdatePlan?> PrepareIncrementalAsync(
         UpdateService service, ReleaseInfo release, string installDir)
@@ -268,15 +272,27 @@ public sealed class SettingsViewModel : ObservableObject
         if (AppUpdateService.IsSplitLayout(installDir))
         {
             // 安装版：app 代码是独立文件 → 只替换它
-            var patch = AppUpdateService.FindAppPatch(release);
-            if (patch is null) return null;
+            var patchAsset = AppUpdateService.FindAppPatch(release);
+            if (patchAsset is null) return null;
 
-            UpdateStatusText = Strings.Fmt(Strings.UpdatePreparingPatch, patch.Name, FormatSize(patch.Size));
-            var plan = await AppUpdateService.PreparePatchAsync(service, patch, installDir, progress, default)
+            UpdateStatusText = Strings.Fmt(Strings.UpdatePreparingPatch, patchAsset.Name, FormatSize(patchAsset.Size));
+            var result = await AppUpdateService.PreparePatchAsync(service, patchAsset, installDir, progress, default)
                 .ConfigureAwait(true);
 
-            if (plan is null) UpdateStatusText = Strings.UpdatePatchFallback;
-            return plan;
+            switch (result.Status)
+            {
+                case PatchStatus.Ok:
+                    return result.Plan;
+
+                case PatchStatus.Failed:
+                    // 网络/包的问题：报错就停，不要退成 58MB 整包下载
+                    UpdateStatusText = Strings.Fmt(Strings.UpdateFailed, result.Error ?? "");
+                    return null;
+
+                default:
+                    UpdateStatusText = Strings.UpdatePatchFallback;
+                    return null;
+            }
         }
 
         // 单文件便携版：没有独立 dll，只能整包替换 exe
@@ -284,8 +300,9 @@ public sealed class SettingsViewModel : ObservableObject
         if (portable is null) return null;
 
         UpdateStatusText = Strings.Fmt(Strings.UpdatePreparingPatch, portable.Name, FormatSize(portable.Size));
-        return await AppUpdateService.PreparePortableAsync(service, portable, installDir, progress, default)
+        var portableResult = await AppUpdateService.PreparePortableAsync(service, portable, installDir, progress, default)
             .ConfigureAwait(true);
+        return portableResult;
     }
 
     /// <summary>回退路径：下载完整 MSI 并静默安装。</summary>

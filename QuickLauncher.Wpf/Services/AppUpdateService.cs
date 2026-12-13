@@ -33,15 +33,37 @@ public sealed class AppUpdatePlan
     public bool IsEmpty => Files.Count == 0;
 }
 
+/// <summary>增量更新的结果状态。</summary>
+public enum PatchStatus
+{
+    /// <summary>成功算出替换计划。</summary>
+    Ok,
+
+    /// <summary>没有增量包可用（运行时变了 / 发布里没带）——需要整包安装。</summary>
+    NotAvailable,
+
+    /// <summary>下载或校验失败——是网络/包的问题，不应该自动退成 58MB 整包下载。</summary>
+    Failed,
+}
+
+/// <summary>增量更新的结果。</summary>
+public sealed class PatchResult
+{
+    public PatchStatus Status { get; init; }
+    public AppUpdatePlan? Plan { get; init; }
+    public string? Error { get; init; }
+
+    public static PatchResult Ok(AppUpdatePlan plan) => new() { Status = PatchStatus.Ok, Plan = plan };
+    public static PatchResult NotAvailable() => new() { Status = PatchStatus.NotAvailable };
+    public static PatchResult Failed(string error) => new() { Status = PatchStatus.Failed, Error = error };
+}
+
 /// <summary>
 /// 增量更新：只替换 app 自己的那几个文件（几百 KB），不动 .NET 运行时。
 ///
 /// 前提：安装版必须是「apphost + app dll + 运行时文件」的目录布局——
 /// app 代码必须独立成文件，才能被单独替换。
 /// 单文件便携版没有独立的 dll，走不了这条路（退回整包替换 exe）。
-///
-/// 任何一步不确定（清单缺失 / 哈希不符 / 运行时版本对不上）都返回 null，
-/// 由调用方回退到整包 MSI 安装。
 /// </summary>
 public static class AppUpdateService
 {
@@ -73,9 +95,12 @@ public static class AppUpdateService
 
     /// <summary>
     /// 下载增量包 → 解压 → 校验 → 算出要覆盖哪些文件。
-    /// 返回 null 表示这条路走不通，调用方应回退整包安装。
+    ///
+    /// 返回 NotAvailable = 没这个增量包 / 运行时变了（调用方可以退到整包 MSI）；
+    /// 返回 Failed = 下载或校验出错（**不要**退到整包，那会白下 58MB，
+    /// 直接把错误告诉用户）。
     /// </summary>
-    public static async Task<AppUpdatePlan?> PreparePatchAsync(
+    public static async Task<PatchResult> PreparePatchAsync(
         UpdateService service,
         ReleaseAsset asset,
         string installDir,
@@ -94,13 +119,28 @@ public static class AppUpdateService
             ZipFile.ExtractToDirectory(zipPath, sourceDir, overwriteFiles: true);
 
             var manifest = AppManifest.Load(Path.Combine(sourceDir, AppManifest.FileName));
-            if (manifest is null) return null;
+            if (manifest is null) return PatchResult.NotAvailable();
 
-            return BuildPlan(sourceDir, installDir, manifest);
+            var plan = BuildPlan(sourceDir, installDir, manifest);
+            return plan is null ? PatchResult.NotAvailable() : PatchResult.Ok(plan);
+        }
+        catch (Exception ex)
+        {
+            // 下载失败：临时目录可以扔了
+            TryDelete(workDir);
+            return PatchResult.Failed(ex.Message);
+        }
+    }
+
+    private static void TryDelete(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
         catch
         {
-            return null;
+            // 临时目录清不掉不影响主流程。
         }
     }
 

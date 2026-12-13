@@ -25,6 +25,9 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // 清掉上次更新失败留下的临时文件（可能有好几十 MB）
+        UpdateHelper.CleanupStaleTempFiles();
+
         var vm = (MainViewModel)DataContext;
         vm.Load();
 
