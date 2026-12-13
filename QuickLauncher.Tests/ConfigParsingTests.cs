@@ -102,4 +102,44 @@ public sealed class ConfigParsingTests : IDisposable
         var vm = LoadFrom("""{ "groups": [ { "name": "g", "folders": [{ "path": "C:\\a" }] } ], "activeGroup": "g" }""");
         Assert.Equal(System.Windows.Visibility.Collapsed, vm.StatusVisibility);
     }
+
+    [Fact]
+    public void Keeps_duplicate_paths_in_a_group()
+    {
+        // 同一分组里允许重复路径：同一个目录开多个标签是合法用法，不能去重。
+        var vm = LoadFrom("""
+        {
+          "groups": [
+            { "name": "g", "folders": [
+              { "path": "C:\\a" },
+              { "path": "C:\\a" },
+              { "path": "C:\\b" }
+            ] }
+          ],
+          "activeGroup": "g"
+        }
+        """);
+
+        Assert.Equal(3, vm.ActiveGroup!.Folders.Count);
+        Assert.Equal("C:\\a", vm.ActiveGroup.Folders[0].Path);
+        Assert.Equal("C:\\a", vm.ActiveGroup.Folders[1].Path);
+        Assert.Equal(3, vm.Folders.Count);
+    }
+
+    [Fact]
+    public void Duplicate_paths_survive_a_save_round_trip()
+    {
+        var config = Path.Combine(_dir, "folders.json");
+        File.WriteAllText(config, """{ "folders": ["C:\\a", "C:\\a"] }""");
+
+        var vm = new MainViewModel(config);
+        vm.Load();
+        vm.Save();
+
+        var reloaded = new MainViewModel(config);
+        reloaded.Load();
+
+        Assert.Equal(2, reloaded.ActiveGroup!.Folders.Count);
+        Assert.Equal(reloaded.ActiveGroup.Folders[0].Path, reloaded.ActiveGroup.Folders[1].Path);
+    }
 }

@@ -73,8 +73,8 @@ public static class Strings
     public const string StatusGroupModified = "分组已修改，记得保存。";
     public const string StatusSaved = "已于 {0} 保存。";
     public const string StatusSaveFailed = "保存失败：{0}";
-    public const string StatusAlreadyInGroup = "这个文件夹已经在当前分组里了。";
     public const string StatusAdded = "已添加：{0}";
+    public const string StatusAddedDuplicate = "已添加（重复路径，会开成多个标签）：{0}";
     public const string StatusRemoved = "已移除：{0}";
     public const string StatusGroupExists = "分组「{0}」已存在。";
     public const string StatusGroupAdded = "已新建分组：{0}";

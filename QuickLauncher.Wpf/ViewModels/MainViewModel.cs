@@ -475,14 +475,16 @@ public sealed class MainViewModel : ObservableObject
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
         {
             var path = dlg.FolderName;
-            if (ActiveGroup.Folders.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
-            {
-                ShowStatus(Strings.StatusAlreadyInGroup);
-                return;
-            }
+            // 允许重复路径：同一个目录开多个标签是合法用法（早期版本就是这个行为）。
+            // 不要在这里加去重检查——用户要的就是「三个一样的标签」。
+            // 只是提示一下「这是重复的」，免得以为没添加成功。
+            bool duplicate = ActiveGroup.Folders.Any(
+                f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
             ActiveGroup.Folders.Add(new FolderItem { Path = path });
             SyncFoldersProxy();
-            ShowStatus(Strings.Fmt(Strings.StatusAdded, path));
+            ShowStatus(duplicate
+                ? Strings.Fmt(Strings.StatusAddedDuplicate, path)
+                : Strings.Fmt(Strings.StatusAdded, path));
         }
     }
 

@@ -79,6 +79,7 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
   its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
 - **启动** (Launch) - opens every folder of the current group as Explorer tabs
+  (the same path can be added more than once - it opens as several identical tabs)
 - **设置** (Settings, gear icon next to the group dropdown):
   - Appearance: follow the system / light / dark
   - Startup: launch the last group on startup, check for updates on startup,

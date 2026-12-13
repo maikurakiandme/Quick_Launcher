@@ -212,6 +212,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **`activeGroup`**：当前活动的组名（v1.0 PS 启动时按这个名字找组；找不到 fallback 到第一组）
 - **向后兼容**：旧 v2 格式 `{ "folders": [...] }` 仍能读——WPF 自动包装为 "默认" 组；v1.0 PS 用 v2 fallback 分支
 - **路径不存在** → 跳过（控制台会显示 [MISS]）
+- **同一分组里允许重复路径**（故意允许：同一个目录开多个标签是合法用法，
+  早期版本就去掉了去重，v1.4.1 恢复）——**不要**再写去重 / 去重检查
 - **路径里可以写 `%USERPROFILE%` 等环境变量**，读取时展开（C# `PathExpander` / PS 同逻辑）
 - 在 WPF app 里增/删/重命名组更直观：直接 UI 操作 → Save
 - **「默认」分组不允许重命名**（`MainViewModel.IsDefaultGroup`）：它是内置锚点，
