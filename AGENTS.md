@@ -327,6 +327,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **DWM 圆角 / 深色标题栏依赖 `app.manifest`** 里的 `supportedOS` 声明，别删
 - **不要用 `MessageBox` / `Interaction.InputBox`**——改用 `DialogHelper.ShowInput / ShowConfirm`（本应用风格的 Fluent 对话框）。系统弹窗不跟随主题，深色下是亮色，跟界面格格不入
 - **写给 PowerShell 跑的脚本内容必须是纯 ASCII**（`UpdateHelper.Script` / `MsiScript`）——PS 5.1 按 ANSI 读 .ps1，一个中文字符就能把语法解析搞崩
+- **启动助手脚本必须加 `-ExecutionPolicy Bypass`**（`UpdateHelper.Schedule` / `ScheduleMsiInstall`）——Windows 的 PowerShell 执行策略默认是 `Restricted`，会直接拦掉 `.ps1`（报“在此系统上禁止运行脚本”），助手进程秒退 → 主程序退出但文件一个没换 → 用户看到“版本没变”。命令行上的 Bypass 只影响这一个会话，不改系统设置
+- **助手进程要有心跳标记**（脚本写 `started.txt`，主程序等它出现）——助手起不来时主程序要报错并留在原地，不能默默退出（这是 v1.3.3 的真实事故：退出策略拦了脚本，用户只看到“程序关了、版本没变”）
 - **app 代码必须独立成文件**（安装版用目录布局，不是单文件）——单文件发布把 app dll 塞进 bundle，就只能整包更新（63MB/次）
 - **不要用 `RemoveFile Name="*"` 清理安装目录**——那会把用户的 folders.json 一起删掉
 - **ComboBox 的 ItemTemplate 里必须显式写 `Foreground`**——ComboBox 关闭状态下展示的内容**不会**继承 ComboBox 的 Foreground（深色主题下会变黑字）
@@ -365,6 +367,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 | Tab 没建出来，路径跑到了当前标签 | 新建的 Explorer 窗口还没渲染出标签栏，Ctrl+T 被吞 | 已修：等标签栏就绪（UIA 检测）再发，并校验标签数是否增加、失败重试 3 次 |
 | 某个标签没打开，日志报 "Clipboard is busy" | 别的程序占着剪贴板 | 已降级：直接用键盘输入路径；剪贴板恢复逻辑仍会执行 |
 | 检查更新提示网络错误 | 断网 / GitHub 限流 | 不影响使用；可到发布页手动下载 |
+| 点「确定」后程序退出，但版本没变 | PowerShell 执行策略（默认 `Restricted`）拦了更新助手脚本 | 助手命令行加 `-ExecutionPolicy Bypass`（v1.3.4 已修）；现在助手起不来会直接报错、程序不退出 |
 | 更新下载完没反应 | 运行中的 exe 无法被替换 | 更新流程会先退出应用再让后台 `msiexec` 安装，等几秒即可 |
 
 ## System.Text.Json 已知陷阱（避免重复踩）

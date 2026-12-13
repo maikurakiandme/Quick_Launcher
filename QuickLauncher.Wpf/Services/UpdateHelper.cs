@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace QuickLauncher.Wpf.Services;
 
@@ -35,11 +36,15 @@ param(
   [string]$TargetDir,
   [string]$Files,
   [string]$ExePath,
-  [string]$ResultPath
+  [string]$ResultPath,
+  [string]$StartedPath
 )
 $ErrorActionPreference = 'Continue'
 $copied = @()
 try {
+  # 心跳标记：主程序靠它确认助手真的跑起来了。
+  # 脚本被 PowerShell 执行策略拦掉时，这个文件不会出现，主程序就能报错而不是默默退出。
+  if ($StartedPath) { 'started' | Out-File -FilePath $StartedPath -Encoding ASCII -ErrorAction SilentlyContinue }
   if ($WaitPid -gt 0) { Wait-Process -Id $WaitPid -ErrorAction SilentlyContinue }
   $names = @($Files -split ';' | Where-Object { $_ })
   foreach ($n in $names) {
@@ -90,11 +95,14 @@ param(
   [string]$MsiPath,
   [string]$ConfigDir,
   [string]$BackupDir,
-  [string]$ResultPath
+  [string]$ResultPath,
+  [string]$StartedPath
 )
 $ErrorActionPreference = 'Continue'
 $names = @('folders.json', 'folders.json.bak', 'settings.json')
 try {
+  # 心跳标记（同上）
+  if ($StartedPath) { 'started' | Out-File -FilePath $StartedPath -Encoding ASCII -ErrorAction SilentlyContinue }
   if ($WaitPid -gt 0) { Wait-Process -Id $WaitPid -ErrorAction SilentlyContinue }
 
   if ($ConfigDir -and (Test-Path -LiteralPath $ConfigDir)) {
@@ -130,15 +138,34 @@ try {
 """;
 
     /// <summary>
+    /// 助手脚本的公共命令行前缀。
+    ///
+    /// <b>-ExecutionPolicy Bypass 不能少</b>：Windows 的 PowerShell 执行策略默认是
+    /// Restricted，会直接拦掉 .ps1 脚本（报“在此系统上禁止运行脚本”），
+    /// 助手进程秒退 → 主程序退出但文件一个没换 → 用户看到“版本没变”。
+    /// 命令行上的 Bypass 只影响这一个会话，不会改动系统设置。
+    /// </summary>
+    private const string PowerShellPrefix =
+        "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ";
+
+    /// <summary>
     /// 起一个助手进程执行替换。返回结果文件路径（应用下次启动时读它）。
     /// </summary>
     public static string Schedule(AppUpdatePlan plan, out int helperPid)
+        => Schedule(plan, Environment.ProcessId, out helperPid);
+
+    /// <summary>
+    /// 起一个助手进程执行替换。<paramref name="waitPid"/> 是助手要等待退出的进程
+    /// （一般是主程序自己；测试里传 0 表示不等）。
+    /// </summary>
+    public static string Schedule(AppUpdatePlan plan, int waitPid, out int helperPid)
     {
         var workDir = Path.Combine(Path.GetTempPath(), "QuickLauncher", "apply-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
 
         var scriptPath = Path.Combine(workDir, "apply-update.ps1");
         File.WriteAllText(scriptPath, Script, new UTF8Encoding(false));
+        var startedPath = Path.Combine(workDir, "started.txt");
 
         var resultPath = ResultPath;
         Directory.CreateDirectory(Path.GetDirectoryName(resultPath)!);
@@ -147,13 +174,14 @@ try {
         try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { /* best effort */ }
 
         var args = new StringBuilder()
-            .Append("-NoProfile -NonInteractive -WindowStyle Hidden -File \"").Append(scriptPath).Append('"')
-            .Append(" -WaitPid ").Append(Environment.ProcessId)
+            .Append(PowerShellPrefix).Append('"').Append(scriptPath).Append('"')
+            .Append(" -WaitPid ").Append(waitPid)
             .Append(" -SourceDir \"").Append(plan.SourceDir).Append('"')
             .Append(" -TargetDir \"").Append(plan.TargetDir).Append('"')
             .Append(" -Files \"").Append(string.Join(';', plan.Files)).Append('"')
             .Append(" -ExePath \"").Append(plan.ExePath).Append('"')
             .Append(" -ResultPath \"").Append(resultPath).Append('"')
+            .Append(" -StartedPath \"").Append(startedPath).Append('"')
             .ToString();
 
         var psi = new ProcessStartInfo
@@ -166,7 +194,34 @@ try {
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动更新助手进程。");
         helperPid = proc.Id;
+        WaitForHelperReady(proc, startedPath);
         return resultPath;
+    }
+
+    /// <summary>
+    /// 确认助手进程真的跑起来了（最多等 5 秒）。
+    ///
+    /// 脚本被策略拦掉、PowerShell 起不来、%TEMP% 不可写……这些情况下助手会秒退。
+    /// 这时必须抛错让主程序把原因告诉用户，而不是默默退出——
+    /// 否则用户只会看到“程序关了，版本却没变”。
+    ///
+    /// 判据是脚本自己写的“心跳标记”文件：只有真正跑起来才会写。
+    /// </summary>
+    private static void WaitForHelperReady(Process proc, string startedPath)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (File.Exists(startedPath)) return;
+            if (proc.HasExited)
+            {
+                throw new InvalidOperationException(
+                    $"更新助手启动失败（退出码 {proc.ExitCode}）。" +
+                    "常见原因：PowerShell 执行策略禁止运行脚本，或临时目录不可写。");
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("更新助手启动超时（5 秒没有响应），更新已取消。");
     }
 
     /// <summary>
@@ -200,6 +255,19 @@ try {
                     if (Directory.GetLastWriteTime(dir) < cutoff) Directory.Delete(dir, recursive: true);
                 }
                 catch { /* best effort */ }
+            }
+
+            // 助手工作目录（脚本 + 心跳标记）用完就没人要了
+            foreach (var pattern in new[] { "apply-*", "install-*" })
+            {
+                foreach (var dir in Directory.EnumerateDirectories(root, pattern))
+                {
+                    try
+                    {
+                        if (Directory.GetLastWriteTime(dir) < cutoff) Directory.Delete(dir, recursive: true);
+                    }
+                    catch { /* best effort */ }
+                }
             }
         }
         catch
@@ -237,6 +305,7 @@ try {
 
         var scriptPath = Path.Combine(workDir, "install-update.ps1");
         File.WriteAllText(scriptPath, MsiScript, new UTF8Encoding(false));
+        var startedPath = Path.Combine(workDir, "started.txt");
 
         var resultPath = ResultPath;
         Directory.CreateDirectory(Path.GetDirectoryName(resultPath)!);
@@ -245,12 +314,13 @@ try {
         var backupDir = Path.Combine(workDir, "config-backup");
 
         var args = new StringBuilder()
-            .Append("-NoProfile -NonInteractive -WindowStyle Hidden -File \"").Append(scriptPath).Append('"')
+            .Append(PowerShellPrefix).Append('"').Append(scriptPath).Append('"')
             .Append(" -WaitPid ").Append(Environment.ProcessId)
             .Append(" -MsiPath \"").Append(msiPath).Append('"')
             .Append(" -ConfigDir \"").Append(configDir).Append('"')
             .Append(" -BackupDir \"").Append(backupDir).Append('"')
             .Append(" -ResultPath \"").Append(resultPath).Append('"')
+            .Append(" -StartedPath \"").Append(startedPath).Append('"')
             .ToString();
 
         var psi = new ProcessStartInfo
@@ -263,6 +333,7 @@ try {
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动安装助手进程。");
         helperPid = proc.Id;
+        WaitForHelperReady(proc, startedPath);
         return resultPath;
     }
 }

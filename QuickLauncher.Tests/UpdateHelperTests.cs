@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using QuickLauncher.Wpf.Services;
 using Xunit;
 
@@ -69,6 +70,41 @@ public sealed class UpdateHelperTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Equal("old content", File.ReadAllText(Path.Combine(target, "app.dll")));
         Assert.StartsWith("failed:", File.ReadAllText(resultPath).Trim());
+    }
+
+    [Fact]
+    public void The_production_helper_replaces_files_even_under_a_restricted_policy()
+    {
+        // 回归测试：以前生产代码跑 powershell 时没加 -ExecutionPolicy Bypass，
+        // 用户机器的执行策略是 Restricted → 脚本被拦 → 助手秒退 →
+        // 主程序退出但文件一个没换。这个测试直接走生产入口 Schedule()，
+        // 用的就是真实命令行（包括策略参数）。
+        var source = Path.Combine(_dir, "prod-source");
+        var target = Path.Combine(_dir, "prod-target");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(target);
+
+        File.WriteAllText(Path.Combine(source, "app.dll"), "new content");
+        File.WriteAllText(Path.Combine(target, "app.dll"), "old content");
+
+        var plan = new AppUpdatePlan
+        {
+            SourceDir = source,
+            TargetDir = target,
+            Files = new[] { "app.dll" },
+            ExePath = "",
+            Version = "9.9.9",
+        };
+
+        // WaitPid = 0：助手不等任何进程，直接干活。
+        UpdateHelper.Schedule(plan, 0, out _);
+
+        var targetFile = Path.Combine(target, "app.dll");
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline && File.ReadAllText(targetFile) != "new content")
+            Thread.Sleep(200);
+
+        Assert.Equal("new content", File.ReadAllText(targetFile));
     }
 
     [Fact]

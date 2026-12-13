@@ -151,6 +151,11 @@ public sealed class MainViewModel : ObservableObject
         if (!sticky) _statusTimer.Start();
     }
 
+    /// <summary>
+    /// 给外部（窗口）用的：显示一条状态提示。
+    /// </summary>
+    public void Notify(string message, bool sticky = false) => ShowStatus(message, sticky);
+
     private bool _isBusy;
     public bool IsBusy
     {

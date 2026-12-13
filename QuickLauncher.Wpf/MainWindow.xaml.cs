@@ -52,11 +52,11 @@ public partial class MainWindow : Window
         if (result.StartsWith("failed", StringComparison.OrdinalIgnoreCase))
         {
             var reason = result["failed:".Length..].Trim();
-            vm.Status = Strings.Fmt(Strings.UpdateResultFailed, reason);
+            vm.Notify(Strings.Fmt(Strings.UpdateResultFailed, reason), sticky: true);
         }
         else
         {
-            vm.Status = Strings.UpdateResultOk;
+            vm.Notify(Strings.UpdateResultOk);
         }
     }
 
