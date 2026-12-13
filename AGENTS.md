@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 **目标框架**：`net10.0-windows`（.NET 8 已于 2026-11 结束支持，不再收安全补丁）。
 
 **发布**：
-- 框架依赖（~150KB，需 .NET 8 桌面运行时）：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
+- 框架依赖（~150KB，需 .NET 10 桌面运行时）：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
 - 自包含（~70MB，无运行时依赖）：把 `false` 改成 `true`，加 `-p:EnableCompressionInSingleFile=true`
 
 ## Fluent 设计规范（界面改动必须遵守）
