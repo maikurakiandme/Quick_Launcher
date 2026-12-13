@@ -2,87 +2,146 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:QuickLauncher.Wpf.ViewModels"
-        Title="Quick Launcher"
-        Height="500" Width="720"
+        Title="快速启动器"
+        Height="580" Width="800"
+        MinHeight="460" MinWidth="660"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="CanMinimize">
+        ResizeMode="CanMinimize"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        TextOptions.TextFormattingMode="Ideal"
+        UseLayoutRounding="True">
     <Window.DataContext>
-        <vm:MainViewModel/>
+        <vm:MainViewModel />
     </Window.DataContext>
-    <DockPanel LastChildFill="True" Margin="10">
-        <TextBlock DockPanel.Dock="Top"
-                   Text="Folders to open as Tabs"
-                   FontSize="14" FontWeight="SemiBold"
-                   Margin="0,0,0,8"/>
 
-        <Border DockPanel.Dock="Bottom"
-                Background="#F0F0F0" Padding="8,4" Margin="0,8,0,0">
-            <StackPanel>
-                <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding ConfigPathText}" FontSize="11" Foreground="#707070"
-                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
-                           ToolTip="{Binding ConfigPathText}"/>
-                <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="#707080"
-                           HorizontalAlignment="Right"/>
-            </StackPanel>
-        </Border>
+    <Grid Margin="20,16,20,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-        <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <!-- ===== 页头 ===== -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal">
-                <Button Content="Add"    Command="{Binding AddCommand}"      Width="60" Margin="0,0,4,0"/>
-                <Button Content="Remove" Command="{Binding RemoveCommand}"   Width="70" Margin="0,0,4,0"
-                        CommandParameter="{Binding ElementName=Grid, Path=SelectedItem}"/>
-                <Button Content="Up"     Command="{Binding MoveUpCommand}"   Width="40" Margin="0,0,4,0"
-                        CommandParameter="{Binding ElementName=Grid, Path=SelectedItem}"/>
-                <Button Content="Down"   Command="{Binding MoveDownCommand}" Width="55" Margin="0,0,4,0"
-                        CommandParameter="{Binding ElementName=Grid, Path=SelectedItem}"/>
-                <Button Content="Save"   Command="{Binding SaveCommand}"     Width="60"/>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="快速启动器" Style="{StaticResource FluentTitleText}" />
+                <TextBlock Text="把多个文件夹一次开成资源管理器的标签页" Style="{StaticResource FluentCaptionText}"
+                           Margin="0,2,0,0" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="Stop"   Command="{Binding StopCommand}"     Width="60" Height="32" Margin="0,0,8,0"/>
-                <Button Content="Launch" Command="{Binding LaunchCommand}"
-                        Width="120" Height="32" FontWeight="Bold"/>
-            </StackPanel>
+            <Button Grid.Column="1" Content="⚙  设置" VerticalAlignment="Center"
+                    Style="{StaticResource FluentSubtleButton}"
+                    Click="OnSettingsClick" ToolTip="打开设置" />
         </Grid>
 
-        <!-- Group selector + management -->
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+        <!-- ===== 分组 ===== -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Group:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="0" Text="分组" VerticalAlignment="Center" Margin="0,0,12,0"
+                       Style="{StaticResource FluentStrongBodyText}" />
             <ComboBox Grid.Column="1"
+                      Style="{StaticResource FluentComboBox}"
                       ItemsSource="{Binding Groups}"
                       SelectedItem="{Binding ActiveGroup, Mode=TwoWay}"
-                      DisplayMemberPath="Name"
-                      IsEditable="False"
-                      VerticalAlignment="Center"
-                      Margin="0,0,8,0"/>
-            <Button Grid.Column="2" Content="New"     Command="{Binding AddGroupCommand}"     Width="55" Margin="0,0,4,0"/>
-            <Button Grid.Column="3" Content="Rename"  Command="{Binding RenameGroupCommand}"  Width="65" Margin="0,0,4,0"/>
-            <Button Grid.Column="4" Content="Delete"  Command="{Binding RemoveGroupCommand}"  Width="65"/>
+                      IsEditable="False">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,8,0">
+                <Button Content="新建" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding AddGroupCommand}" Margin="0,0,8,0" />
+                <Button Content="重命名" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding RenameGroupCommand}" Margin="0,0,8,0" />
+                <Button Content="删除" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding RemoveGroupCommand}" />
+            </StackPanel>
         </Grid>
 
-        <DataGrid x:Name="Grid"
-                  ItemsSource="{Binding Folders}"
-                  AutoGenerateColumns="False"
-                  CanUserAddRows="False"
-                  CanUserDeleteRows="False"
-                  HeadersVisibility="Column"
-                  GridLinesVisibility="Horizontal"
-                  SelectionMode="Single"
-                  SelectionUnit="FullRow">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/>
-            </DataGrid.Columns>
-        </DataGrid>
-    </DockPanel>
+        <!-- ===== 文件夹列表 ===== -->
+        <Border Grid.Row="2" Style="{StaticResource FluentCard}" Padding="0" ClipToBounds="True" SnapsToDevicePixels="True">
+            <Grid>
+                <DataGrid x:Name="Grid"
+                          ItemsSource="{Binding Folders}"
+                          SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+                          Background="Transparent"
+                          BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- 空状态 -->
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        Visibility="{Binding EmptyStateVisibility}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="还没有文件夹" Style="{StaticResource FluentSubtitleText}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="点「添加」选择要打开的目录" Style="{StaticResource FluentCaptionText}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ===== 工具栏 ===== -->
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button Content="添加" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding AddCommand}" Margin="0,0,8,0" />
+                <Button Content="移除" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding RemoveCommand}"
+                        CommandParameter="{Binding SelectedFolder}" Margin="0,0,8,0" />
+                <Button Content="上移" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding MoveUpCommand}"
+                        CommandParameter="{Binding SelectedFolder}" Margin="0,0,8,0" />
+                <Button Content="下移" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding MoveDownCommand}"
+                        CommandParameter="{Binding SelectedFolder}" Margin="0,0,8,0" />
+                <Button Content="保存" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding SaveCommand}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="停止" Style="{StaticResource FluentStandardButton}"
+                        Command="{Binding StopCommand}" Margin="0,0,8,0" MinWidth="76" />
+                <Button Content="启动" Style="{StaticResource FluentAccentButton}"
+                        Command="{Binding LaunchCommand}" MinWidth="96" />
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== 状态栏 ===== -->
+        <Grid Grid.Row="4" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Status}" Style="{StaticResource FluentBodyText}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ConfigPathText}" Style="{StaticResource FluentCaptionText}"
+                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                           ToolTip="{Binding ConfigPathText}" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding VersionText}" Style="{StaticResource FluentCaptionText}"
+                       VerticalAlignment="Center" Margin="16,0,0,0" />
+        </Grid>
+    </Grid>
 </Window>

@@ -14,6 +14,22 @@ folders.json
 folders.json.bak
 folders.json.tmp
 
+# Local personal settings (written by the app next to the config)
+settings.json
+settings.json.bak
+settings.json.tmp
+
+# Release artifacts
+publish/
+installer/bin/
+installer/obj/
+installer/out/
+*.msi
+
+# Dev screenshots
+shot-*.png
+crop*.png
+
 # Icon development artifacts
 icon-candidates/
 app-preview.png

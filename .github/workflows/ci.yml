@@ -44,6 +44,13 @@ jobs:
           }
           Write-Host "launcher.ps1 parses cleanly"
 
+      # 安装包也要在 CI 里能构建出来（wxs 写错了不能等到发版才发现）
+      - name: Build the MSI installer
+        run: |
+          dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true --output publish
+          Remove-Item -Force -ErrorAction SilentlyContinue publish\folders.json
+          dotnet build installer/QuickLauncher.Installer.wixproj --configuration Release --output installer\out
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

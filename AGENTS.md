@@ -7,7 +7,8 @@
 - **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
 - **用户**：自己用
 - **形态**：
-  - **WPF 入口**（推荐，v1.0.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，多标签组管理（增/删/重命名/切换），点 Launch 启动
+  - **WPF 入口**（推荐，v1.1.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
+  - **安装包**（推荐给普通用户）：`installer/` 下的 MSI，双击安装，免管理员权限，支持应用内静默升级
   - **PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，功能与 WPF 一致（1:1）
 - **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
 
@@ -17,8 +18,10 @@
 Quick_Launcher/
 ├── folders.json            # 本地个人配置（v3 schema）——已 git 忽略，不入库
 ├── folders.example.json    # 配置模板（入库）：新克隆的起点，含占位路径
+├── settings.json           # 本地个人设置（主题等）——已 git 忽略，不入库
 ├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删；已升级读 v3 schema）
 ├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
+├── Directory.Build.props   # 全仓库统一版本号（WPF 工程与 MSI 安装包共用）
 ├── QuickLauncher.sln       # 解决方案（WPF + 测试）
 ├── .github/                # CI / Release 工作流、Issue 模板
 │   ├── workflows/ci.yml, release.yml
@@ -28,12 +31,21 @@ Quick_Launcher/
 │   └── launch.json
 ├── QuickLauncher.Wpf/      # WPF 项目（net10.0-windows）
 │   ├── QuickLauncher.Wpf.csproj
-│   ├── App.xaml / .cs
+│   ├── app.manifest        # 声明 Win11 支持（圆角 / 深色标题栏依赖它）
+│   ├── App.xaml / .cs      # 启动：中文区域 + 应用主题
 │   ├── MainWindow.xaml / .cs
-│   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3)
-│   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher, PathRules, FolderItemConverter
-│   └── ViewModels/         # ObservableObject, RelayCommand, MainViewModel
-├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则）
+│   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3), AppSettings
+│   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher, PathRules,
+│   │                       #   SettingsService, UpdateService, DwmHelper, ConfigLocator, AppVersion
+│   ├── Theme/              # Fluent 设计系统：Colors.Light/Dark.xaml, Controls.xaml, ThemeManager.cs
+│   ├── Views/              # SettingsWindow.xaml / .cs（设置面板）
+│   ├── ViewModels/         # ObservableObject, RelayCommand, MainViewModel, SettingsViewModel
+│   └── Localization/       # Strings.cs（全部界面文案）
+├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则 / 设置 / 更新 / 窗口冒烟）
+├── installer/              # WiX 安装包工程（MSI）
+│   ├── QuickLauncher.wxs
+│   └── QuickLauncher.Installer.wixproj
+├── tools/                  # 开发辅助脚本（截图自检等）
 ├── README.md               # 用户快速指南（英文）
 ├── README.zh-CN.md         # 用户快速指南（中文）
 ├── SECURITY.md             # 安全策略与数据流向说明
@@ -55,14 +67,74 @@ Quick_Launcher/
 ```bash
 dotnet build QuickLauncher.sln -c Release      # 必须 0 警告 0 错误
 dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
+# 改了界面时，额外做一次「看得见」的检查（截图）：
+powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ```
 > `TreatWarningsAsErrors=true` 已开：任何警告都会让构建失败。
 
 **目标框架**：`net10.0-windows`（.NET 8 已于 2026-11 结束支持，不再收安全补丁）。
 
-**发布**（VS Code tasks 里有，或命令行）：
+**发布**：
 - 框架依赖（~150KB，需 .NET 8 桌面运行时）：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
 - 自包含（~70MB，无运行时依赖）：把 `false` 改成 `true`，加 `-p:EnableCompressionInSingleFile=true`
+
+## Fluent 设计规范（界面改动必须遵守）
+
+这是本项目的**界面宪法**。任何新页面、新控件都要按这里的规则做，不要引入第三方 UI 库。
+
+### 1. 颜色：只用意义 token，不写死色值
+
+- 浅色 / 深色两套配色在 `QuickLauncher.Wpf/Theme/Colors.Light.xaml` 和 `Colors.Dark.xaml`，
+  **两边的 key 必须完全一致**
+- 控件样式里一律用 `{DynamicResource XxxBrush}`（**不能**用 StaticResource，否则切主题不换肤）
+- 常用 token：
+  | 用途 | token |
+  |---|---|
+  | 窗口底色 | `ApplicationBackgroundBrush` |
+  | 卡片底色 | `CardBackgroundFillColorDefaultBrush` |
+  | 控件底色 / 描边 | `ControlFillColorDefaultBrush` / `ControlStrokeColorDefaultBrush` |
+  | 主文字 / 次文字 | `TextFillColorPrimaryBrush` / `TextFillColorSecondaryBrush` |
+  | 强调色（主按钮） | `AccentFillColorDefaultBrush` |
+  | 强调色上的文字 | `AccentTextColorBrush` |
+  | 分隔线 | `DividerStrokeColorDefaultBrush` |
+
+### 2. 字体与字阶
+
+- 字体：`Segoe UI Variable Text`（正文）/ `Segoe UI Variable Display`（标题），Win10 自动回落 Segoe UI
+- 字阶（`Theme/Controls.xaml` 里的样式）：Display 28 / Title 20 / Subtitle 16 / Body 14 / Caption 12
+- **不要自己写 `FontSize`**，用 `Style="{StaticResource FluentTitleText}"` 这类样式
+
+### 3. 形状与间距
+
+- 圆角：控件 4px、卡片 8px、窗口 8px（DWM 圆角，Windows 11 生效）
+- 间距：4px 栅格（4 / 8 / 12 / 16 / 20 / 24）
+- 卡片用 `Style="{StaticResource FluentCard}"`，不要自己写 Border
+
+### 4. 控件样式清单（`Theme/Controls.xaml`）
+
+| 用途 | 样式 |
+|---|---|
+| 主操作按钮 | `FluentAccentButton` |
+| 次要按钮 | `FluentStandardButton` |
+| 无边框按钮 | `FluentSubtleButton` |
+| 下拉框 | `FluentComboBox` |
+| 开关 | `FluentToggleSwitch` |
+| 输入框 | `FluentTextBox` |
+| 卡片 | `FluentCard` |
+| 链接按钮 | `FluentLinkButton` |
+| 进度条 | `FluentProgressBar` |
+| 文本 | `FluentTitleText` / `FluentSubtitleText` / `FluentBodyText` / `FluentStrongBodyText` / `FluentCaptionText` |
+
+### 5. 主题切换
+
+- 用户可选：跟随系统 / 浅色 / 深色（设置面板）
+- 实现在 `Theme/ThemeManager.cs`：整体替换配色字典 + 通知窗口重新应用 DWM 深色标题栏
+- 系统深浅色读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`
+
+### 6. 文案：全中文，且集中在 `Localization/Strings.cs`
+
+- **所有**界面文字（按钮、状态栏、弹窗、错误提示）都从 `Strings` 取，不要把中文散落在 XAML 和代码里
+- 以后要加英文 / 其他语言，只改这一个文件
 
 ## 改配置
 
@@ -108,14 +180,48 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 { "folders": ["C:\\path1", "C:\\path2"] }
 ```
 
+## 应用设置（settings.json）
+
+- 文件名 `settings.json`，**与 folders.json 同目录**（`ConfigLocator.ResolveSettingsPath`）
+- 字段（全小写）：
+  | 字段 | 类型 | 含义 |
+  |---|---|---|
+  | `theme` | `"System"` / `"Light"` / `"Dark"` | 界面主题，默认 `System` |
+  | `autoLaunchOnStartup` | bool | 启动应用后自动打开上次分组 |
+  | `checkUpdateOnStartup` | bool | 启动时自动检查更新（默认关，避免未经允许联网） |
+- 写入用原子写（临时文件 + `File.Replace`），文件损坏时回退默认值，**不能因为设置坏了导致应用起不来**
+- 同样 git 忽略
+
+## 安装包与更新
+
+- **MSI 安装包**：WiX 5（`installer/QuickLauncher.wxs`），**按用户安装**（`Scope="perUser"`）
+  - 装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，**不需要管理员权限**——这样应用内静默升级不会被 UAC 拦下
+  - `MajorUpgrade` 支持覆盖升级；卸载入口在「设置 → 应用 → 已安装的应用」
+  - 按用户安装的组件必须用 **HKCU 注册表项做 KeyPath**（ICE38），卸载清理用 `RemoveFile`（ICE64，在 wixproj 里 `SuppressIces` 降级为警告）
+- **构建**：
+  ```bash
+  dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj -c Release -r win-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+  dotnet build installer/QuickLauncher.Installer.wixproj -c Release
+  ```
+- **应用内更新**（`Services/UpdateService.cs`）：
+  1. 查 `https://api.github.com/repos/maikurakiandme/Quick_Launcher/releases/latest`
+  2. 版本号比对（`ParseVersion` / `IsNewer`，统一按三段版本比较）
+  3. 下载 `.msi`（支持 Range 断点续传，显示进度）
+  4. 用 Release 里的 `digest`（`sha256:...`）校验完整性
+  5. 交给 `msiexec /i <msi> /qb /norestart` 静默升级（先起一个后台 PowerShell 等本进程退出再执行，否则运行中的 exe 换不掉）
+- **不引入第三方更新库**（NetSparkle 等），只用 .NET 自带的 HttpClient——保持「零第三方依赖」
+
 ## 工作约定
 
 - **改配置**：直接编辑 `folders.json`（本地文件，git 忽略），不需要碰其他文件
-- **模板与个人配置分离**：`folders.example.json` 入库、`folders.json` 不入库；路径查找顺序 = BaseDirectory → 向上找 `folders.json` → 向上找 `folders.example.json`（C# `ResolveConfigPath` 与 PS 脚本一致）
+- **改设置**：应用内「设置」面板，或直接编辑 `settings.json`
+- **模板与个人配置分离**：`folders.example.json` 入库、`folders.json` 不入库；路径查找顺序 = BaseDirectory → 向上找 `folders.json` → 向上找 `folders.example.json`（C# `ConfigLocator.ResolveConfigPath` 与 PS 脚本一致）
 - **不要把个人路径提交进仓库**：`folders.json` 已在 `.gitignore`，别用 `git add -f`
 - **调试**：`run.bat` 里的 `pause` 是**给最终用户看的**（保留！），不要删
 - **日志**：PS 入口写 `launcher.log`，WPF 入口写 `quicklauncher.log`，都在配置文件旁边
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
+- **界面改动**：先读上面的「Fluent 设计规范」，改完跑一次截图自检（`tools/screenshot.ps1`）
 
 ## 技术约束（不要轻易碰）
 
@@ -132,6 +238,10 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 - **JSON 字段名必须小写**——`System.Text.Json` 默认 PascalCase 序列化会让 WPF 写出的 JSON 自己读不回（自残循环）。所有 Model 都用 `[JsonPropertyName("lowercase")]` 锁定
 - **Model 集合属性必须 public setter（`{ get; set; }`），不能用 init-only getter**——`{ get; }` + `PropertyNameCaseInsensitive = true` 时 `System.Text.Json` 会反序列化出 0 items（dotnet/runtime quirk）。详见下面 "System.Text.Json 已知陷阱"
 - **C# Models 和 v1.0 PS 读 schema 逻辑必须 1:1**——v1.0 PS 读 `groups[activeGroup].folders` 与 C# 一样；改一个必须同步
+- **主题资源必须用 pack URI 加载**（`ThemeManager.PackUri`）——相对路径会按「入口程序集」解析，测试宿主里会找不到资源
+- **不要开 Mica 背景**——WPF 透明窗口（`Background=Transparent`）上画圆角卡片会有 1px 白边渲染瑕疵（深色主题下非常明显）。用 Fluent 分层纯色背景 + DWM 圆角 + 沉浸式深色标题栏（`DwmHelper`）
+- **DWM 圆角 / 深色标题栏依赖 `app.manifest`** 里的 `supportedOS` 声明，别删
+- **WinForms + WPF 混用的歧义**：`Application` / `Clipboard` / `MessageBox` / `Brush` 都可能歧义，用完全限定名或别名（见文末）
 
 ## 故障排查
 
@@ -142,6 +252,9 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 | WPF 启动后 ComboBox 显示 "默认"，但 DataGrid 空、状态栏 "Loaded 1 group(s), active: 默认 (0 folders)" | `FolderGroup.Folders` 是 init-only getter（`{ get; }`）—— 配合 `JsonReadOpts.PropertyNameCaseInsensitive = true` 时 System.Text.Json 反序列化返回 0 items（dotnet/runtime quirk, .NET 8 已复现） | `FolderGroup.Folders` 必须用 `{ get; set; }`（public setter）。`FolderItem.Path` 必须标 `[JsonPropertyName("path")]`（同其他 Model 锁小写）。 |
 | WPF 启动后 ComboBox 空、DataGrid 空、状态栏 "Empty or invalid folders.json" | WPF 写出的 v3 字段是大写（System.Text.Json 默认 PascalCase），Load 找不到 | Models 已用 `[JsonPropertyName("lowercase")]` 锁定；删 `bin/.../folders.json` 让根 `folders.json` 重新同步 |
 | 改了根目录 `folders.json`，但 Debug / Release / publish 启动看到的还是旧内容 | `csproj` 把根目录的 `folders.json` 复制到每个 `bin/...` 目录；Save 写在 BaseDirectory | `MainViewModel.ConfigPath` 现在**优先用 BaseDirectory**（publish 拷到任何地方都能跑），**BaseDirectory 不存在时向上找**项目根的 `folders.json`（共享一份） |
+| **界面启动就崩：'#FFxxxxxx' 不是 'BorderBrush' 的有效值** | 控件模板里的 DynamicResource 指向了 **Color 而不是 Brush**（或 key 拼错） | 模板里只允许用 `...Brush` 结尾的 key；改完必须跑 `WindowSmokeTests`（会强制布局，能抓出这类错） |
+| **深色主题下卡片四周有 1px 白边** | WPF 透明窗口 + 圆角卡片的渲染瑕疵 | 已改用纯色背景（不开 Mica）；不要回退到 `Background=Transparent` |
+| 主题切换后控件没换色 | 模板里用了 StaticResource 引用颜色 | 改成 `{DynamicResource XxxBrush}` |
 | 弹窗一闪而过（PowerShell 入口） | 双击了 `launcher.ps1` 而不是 `run.bat` | 双击 `run.bat` |
 | 开了多个独立窗口，Tab 没合并 | 第一个 explorer 还没加载完，SendKeys 路由错 | 重新跑一次（explorer 已常驻，速度会快） |
 | Tab 路径里 `\` 变 `、` | 中文输入法拦截 | launcher 已用剪贴板粘贴绕过；如果还出现，临时切到英文输入法再跑 |
@@ -155,6 +268,8 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 | 配置文件在 UNC 网络盘上 | 会被拒绝并记录 `[SKIP]` | 这是有意的（避免 SMB 凭据外泄），改成本地路径 |
 | Tab 没建出来，路径跑到了当前标签 | 新建的 Explorer 窗口还没渲染出标签栏，Ctrl+T 被吞 | 已修：等标签栏就绪（UIA 检测）再发，并校验标签数是否增加、失败重试 3 次 |
 | 某个标签没打开，日志报 "Clipboard is busy" | 别的程序占着剪贴板 | 已降级：直接用键盘输入路径；剪贴板恢复逻辑仍会执行 |
+| 检查更新提示网络错误 | 断网 / GitHub 限流 | 不影响使用；可到发布页手动下载 |
+| 更新下载完没反应 | 运行中的 exe 无法被替换 | 更新流程会先退出应用再让后台 `msiexec` 安装，等几秒即可 |
 
 ## System.Text.Json 已知陷阱（避免重复踩）
 
@@ -164,19 +279,20 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
   - 解药：集合属性**必须**有 public setter（`{ get; set; } = new();`）。`private set` 也不行；`[JsonInclude]` 也不行；去掉 `PropertyNameCaseInsensitive` 也不行（仍读 0）。
   - 推论：Model 集合属性要序列化时**不能用 init-only getter**。
 - **JSON 字段名小写是硬要求**：`System.Text.Json` 默认 PascalCase 序列化；Model 必须用 `[JsonPropertyName("lowercase")]` 锁，否则自残循环（写出大写 → 自己读不回）。`JsonWriteOpts` 已加 `PropertyNamingPolicy = JsonNamingPolicy.CamelCase` 作兜底，但**所有 Model 仍应显式标 JsonPropertyName**——这是防御性双保险。
+- **`JsonStringEnumConverter` 用于枚举**：设置里的主题用字符串（`"Dark"`）而不是数字，方便手改。
 
 ## 可能的扩展（未实现，先记录）
 
 要加任何一个前，先在这里加一行计划：
 
 - **多预设组**（标签组）：v3.0 已实现 — UI 上能切换不同 folders 集合，schema 升级
-  - 实施细节见上文"改配置"和"技术约束"（v3 schema + JsonPropertyName 锁定小写）
 - **系统托盘**：常驻托盘，右键选预设
 - **开机自启**：放到 `shell:startup` 文件夹
 - **拖拽文件夹到窗口**：直接拖进列表，不用弹窗选
 - **分组快捷键 / 全局热键**：一键切组并启动
 - **窗口置顶 / 每次启动清理旧标签**（现在 Tab 会累积）
-- **深色模式 / 主题跟随系统**（UI 现在是系统默认样式）
+- **深色模式 / 主题跟随系统**：v1.1.0 已实现（跟随系统 / 浅色 / 深色）
+- **中英文界面切换**：文案已集中在 `Strings.cs`，加语言只是扩展这一个文件
 
 ## 红线（绝对不做）
 
@@ -184,6 +300,7 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 - 把任何 token / 密码写进配置
 - 在 launcher.ps1 里加网络请求
 - 把 launcher 改成调第三方软件（除非明确要切换方案并讨论）
+- **不要在没告知用户的情况下联网**：只有「检查更新」会访问 GitHub API，且不得上传任何本地信息
 
 ## 改了 launcher.ps1 之前要做的
 
@@ -196,28 +313,39 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 
 1. **C# 改动必须和 `launcher.ps1` 1:1 保持一致**——ExplorerLauncher.cs 是 PS 脚本的翻译，改一个必须同步改另一个
 2. 改完跑 `dotnet build QuickLauncher.sln -c Release`（0 警告）+ `dotnet test` 验证
-3. F5 跑一遍，**至少**：
+3. **界面改动必须看截图**：`powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png`，
+   深浅两套主题都要看（改 `settings.json` 里的 `theme`）
+4. F5 跑一遍，**至少**：
    - Add 一个新文件夹 → Save → 退出 → 重启 → 数据还在
    - Launch 按钮产生 1 个窗口 + N 个 Tab（剪贴板原内容被恢复）
-4. **不要**改 v1.0 PS 脚本的核心序列（Ctrl+T → Ctrl+L → Ctrl+V → Enter）；要改先在这里讨论
+   - 设置面板能改主题、能保存、重启后仍生效
+5. **不要**改 v1.0 PS 脚本的核心序列（Ctrl+T → Ctrl+L → Ctrl+V → Enter）；要改先在这里讨论
 
 ## 发布流程
 
-- **CI**：每次推 `main` / 提 PR → `.github/workflows/ci.yml`：Release 构建 + 测试 + `launcher.ps1` 语法检查
-- **Release**：打 `git tag v1.0.0 && git push origin v1.0.0` → `.github/workflows/release.yml` 自动 publish 自包含单文件 exe 并挂到 GitHub Releases
+- **CI**：每次推 `main` / 提 PR → `.github/workflows/ci.yml`：Release 构建 + 测试 + `launcher.ps1` 语法检查 + **MSI 能构建出来**
+- **Release**：打 `git tag v1.1.0 && git push origin v1.1.0` → `.github/workflows/release.yml` 自动产出
+  - `QuickLauncher-Setup-<版本>.msi`（安装包，应用内更新下载的就是它）
+  - `QuickLauncher.exe`（便携版）
+  - `folders.example.json`、`README.md`、`LICENSE`
+  - 工作流会**校验标签与版本号一致**，不一致直接失败
 - **版本号规则（硬规则）**：`Major.Minor.Patch`
-  - **改功能 / 新增能力 / 配置 schema 变更** → 动**第二位**（Minor）：1.0.0 → 1.1.0
-  - **只修 bug / 文档 / 内部重构，行为不变** → 动**第三位**（Patch）：1.0.0 → 1.0.1
+  - **版本号只改一处**：根目录 `Directory.Build.props` 的 `<Version>`（WPF 工程和 MSI 安装包共用）
+  - **改功能 / 新增能力 / 配置 schema 变更** → 动**第二位**（Minor）：1.1.0 → 1.2.0
+  - **只修 bug / 文档 / 内部重构，行为不变** → 动**第三位**（Patch）：1.1.0 → 1.1.1
   - **第一位（Major）尽量不动**——只在出现破坏性变更（配置格式不兼容、命令行/行为整体重构）时才升，并写进 README 的迁移说明
-  - 改版本号只改 `QuickLauncher.Wpf.csproj` 的 `<Version>`，然后打同名 tag
-- **改版本号后记得同步**：README 里的下载链接、AGENTS.md 的技术约束
+  - 改版本号后记得同步：README 里的下载链接、AGENTS.md 的技术约束
+  - **别忘了打同名 tag**：`git tag v1.1.0`
 
 ## WPF + WinForms 混用的歧义陷阱
 
 `UseWPF=true` + `UseWindowsForms=true` 同时启用时，下列类有命名空间歧义：
 - `Application` → `System.Windows.Application` vs `System.Windows.Forms.Application`
 - `Clipboard` → `System.Windows.Clipboard` vs `System.Windows.Forms.Clipboard`
+- `MessageBox` → `System.Windows.MessageBox` vs `System.Windows.Forms.MessageBox`
+- `Brush` / `Brushes` → `System.Windows.Media.*` vs `System.Drawing.*`
 
 **强制规则**：
 - `App.xaml.cs` 顶部加 `using Application = System.Windows.Application;`（别名）
 - `ClipboardService.cs` 用完全限定名 `System.Windows.Clipboard.SetText(...)`
+- 其余地方一律写完整命名空间（如 `System.Windows.Media.Brush`）

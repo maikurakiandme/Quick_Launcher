@@ -11,10 +11,16 @@
     <AssemblyName>QuickLauncher</AssemblyName>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- Mica / 圆角 / 沉浸式标题栏 / 高分屏缩放都依赖这个清单 -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 高分屏缩放策略（不能用 manifest 配，会被 WinForms 分析器拦下） -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- 版本号里不要带 git 提交哈希，界面上显示干净版本 -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <!-- Project metadata: shows up in Windows file properties and lets GitHub
-         link the source of a published build back to this repository. -->
-    <Version>1.0.0</Version>
+         link the source of a published build back to this repository.
+         Version 在根目录的 Directory.Build.props 里统一维护（安装包共用）。 -->
     <Product>Quick Launcher</Product>
     <Description>Open several folders as tabs in one Windows Explorer window.</Description>
     <Authors>maikurakiandme</Authors>
@@ -27,7 +33,7 @@
     <!-- Quality gate: no warnings allowed in the build. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
-    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>zh-CN;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

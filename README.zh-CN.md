@@ -6,39 +6,41 @@
 
 ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
-<!-- 截图
-把图片放到 docs/ 目录（见 docs/README.md），然后取消下面几行的注释。
-
-![Quick Launcher](docs/screenshot.png)
-![多标签效果](docs/screenshot-tabs.png)
--->
-
 ## 特性
 
 - **一个窗口，N 个标签**——文件夹并排放在资源管理器的标签栏里
 - **文件夹分组**——「工作」一套、「日常」一套，点一下就切换
+- **一键升级**——应用内「检查更新」，下载新安装包、校验后静默升级
+- **Windows 11 Fluent 风格**——圆角、浅色/深色主题、跟随系统
 - **两种入口**——WPF 图形界面（推荐）或纯 PowerShell 脚本，任选
 - **零第三方依赖**——不装浏览器插件，不装任何外部软件
-- **完全离线**——不联网、无遥测、无统计
 
 ## 环境要求
 
 - **Windows 11 22H2 及以上**才有标签页。Windows 10 的资源管理器没有标签栏，
   此时应用会退化成「开多个独立窗口」
-- WPF 界面需要 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)
-  （从源码编译则需要 SDK）
+- 安装包版本是自包含的，**不需要装 .NET**
+- 从源码运行需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - PowerShell 方式不需要任何额外安装（Windows 自带 PowerShell 5.1）
 
 ## 快速开始
 
-### 方式 A：下载 exe（推荐）
+### 方式 A：装安装包（推荐）
 
 1. 到 [Releases 页面](https://github.com/maikurakiandme/Quick_Launcher/releases) 下载
-   `QuickLauncher.exe`——单文件自包含，**不需要装 .NET**
-2. 放到任意目录（比如 `C:\Tools\`），双击运行
-3. 点 **Add** 选文件夹，点 **Launch** 启动
+   `QuickLauncher-Setup-版本号.msi`
+2. 双击安装（不需要管理员权限），开始菜单会出现「Quick Launcher」
+3. 在应用里点 **添加** 选文件夹，点 **启动** 就能开成一排标签
 
-### 方式 B：从源码运行
+安装位置：`%LOCALAPPDATA%\Programs\QuickLauncher`。
+要卸载：设置 → 应用 → 已安装的应用 → 找到 Quick Launcher。
+
+### 方式 B：便携版（不装也能用）
+
+下载 `QuickLauncher.exe`——单文件自包含，**不需要装 .NET**，
+放到任意目录（比如 `C:\Tools\`）双击运行。配置和日志就在 exe 旁边。
+
+### 方式 C：从源码运行
 
 ```bash
 git clone https://github.com/maikurakiandme/Quick_Launcher.git
@@ -55,16 +57,35 @@ dotnet run --project QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
 
 Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录按 **F5**。
 
-### 方式 C：只用 PowerShell（不需要 .NET）
+### 方式 D：只用 PowerShell（不需要 .NET）
 
 克隆仓库后双击 **run.bat**，它读的是同一份配置文件。
+
+## 界面
+
+- **分组**：右上角切换「默认 / 工作 / 自定义」等分组，各自保存一套文件夹
+- **工具栏**：添加、移除、上移、下移、保存
+- **启动**：一次把当前分组的全部文件夹开成资源管理器的标签
+- **设置**（右上角齿轮）：
+  - 外观：跟随系统 / 浅色 / 深色
+  - 启动：启动时自动打开上次分组、启动时自动检查更新
+  - 文件：查看配置文件位置、一键打开所在文件夹
+  - 关于：版本号、检查更新、打开发布页
+
+## 更新
+
+- **应用内更新**：设置 → 关于 → 检查更新。应用会查询 GitHub Releases，
+  下载新版本安装包（带进度条、可断点续传），用官方 SHA256 校验完整性后静默完成升级。
+- 也可以手动到 [Releases 页面](https://github.com/maikurakiandme/Quick_Launcher/releases) 下载。
+- 只有「检查更新」会联网，且只访问 `api.github.com`，**不会上传任何本地信息**。
 
 ## 配置
 
 | 文件 | 是否入库 | 用途 |
 |---|---|---|
 | `folders.example.json` | 是 | 带占位路径的模板，新手起点 |
-| `folders.json` | **否**（git 忽略） | **你自己的**配置 |
+| `folders.json` | **否**（git 忽略） | **你自己的**文件夹配置 |
+| `settings.json` | **否**（git 忽略） | 主题等应用设置 |
 
 把模板复制一份再改。没有 `folders.json` 时程序会自动回退读模板，不会出错，
 只是占位路径会被跳过。
@@ -99,6 +120,20 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 - 旧的单组格式 `{ "folders": [...] }` 仍然兼容
 - **网络路径（`\\server\share`）会被主动拒绝**——原因见[安全与隐私](#安全与隐私)
 
+### 设置（settings.json）
+
+```json
+{
+  "theme": "System",
+  "autoLaunchOnStartup": false,
+  "checkUpdateOnStartup": false
+}
+```
+
+- `theme`：`System`（跟随系统）/ `Light` / `Dark`
+- `autoLaunchOnStartup`：启动应用后自动打开上次分组
+- `checkUpdateOnStartup`：启动时自动检查更新（默认关闭）
+
 ## 工作原理
 
 先让 `explorer.exe` 打开第一个文件夹，再用 Win32 + 剪贴板 + `SendKeys` 把其余
@@ -116,7 +151,9 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 
 Quick Launcher 全程只在本机运行。
 
-- **不联网、无遥测、无统计、无更新检查。**
+- **不上传任何数据、无遥测、无统计。**
+- 只有「检查更新」会联网，访问的是 `api.github.com`（公开的 Releases 接口），
+  请求里不含本机路径、文件夹列表或任何标识信息。
 - 文件夹列表只存在程序目录下的 `folders.json` 里。
 - 剪贴板只在本地读取与恢复，不会外传。
 - 日志（`quicklauncher.log` / `launcher.log`）留在程序目录。
@@ -135,9 +172,10 @@ Quick Launcher 全程只在本机运行。
 | 标签开到了别的资源管理器窗口 | 先关掉其他资源管理器窗口；或手动点一下目标窗口再按 `Ctrl+T` |
 | 路径里的 `\` 变成 `、` | 临时切英文输入法再试 |
 | 某个文件夹没打开 | 检查路径；不存在的会被跳过，日志里显示 `[MISS]` |
-| 状态栏显示 "Load failed" | 配置文件不是合法 JSON，打开检查语法 |
+| 状态栏显示「读取失败」 | 配置文件不是合法 JSON，打开检查语法 |
 | 想知道到底在用哪个文件 | 程序窗口底部会显示完整路径 |
 | 完全没反应 | 看 `quicklauncher.log` / `launcher.log` 里的 `[ERROR]` |
+| 检查更新失败 | 断网或 GitHub 限流，可手动去发布页下载 |
 
 更多案例见 [AGENTS.md](AGENTS.md)。
 
@@ -148,7 +186,7 @@ dotnet build QuickLauncher.sln
 dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ```
 
-每次推送都会跑 CI；打 `v*` 标签会自动发布单文件版本到 Releases。
+每次推送都会跑 CI；打 `v*` 标签会自动发布 MSI 安装包和便携版到 Releases。
 
 提 PR 前请先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

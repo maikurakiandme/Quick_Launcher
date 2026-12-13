@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    全仓库统一的版本号。
+    WPF 工程、测试工程、MSI 安装包都从这里取值，
+    改版本号只需要改这一处（AGENTS.md 的「版本号规则」以本文件为准）。
+  -->
+  <PropertyGroup>
+    <Version>1.1.0</Version>
+  </PropertyGroup>
+
+</Project>

@@ -1,7 +1,7 @@
 name: Release
 
 # Tag a version to publish a downloadable build:
-#   git tag v1.0.0 && git push origin v1.0.0
+#   git tag v1.1.0 && git push origin v1.1.0
 on:
   push:
     tags: [ 'v*' ]
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    name: Publish single-file exe
+    name: 发布安装包（MSI）与便携版
     runs-on: windows-latest
 
     steps:
@@ -24,10 +24,22 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # 标签必须和 Directory.Build.props 里的版本号一致，
+      # 否则应用内更新会把用户带到错误的版本。
+      - name: 校验标签与版本号一致
+        shell: pwsh
+        run: |
+          $props = Get-Content Directory.Build.props -Raw
+          if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到 Directory.Build.props 里的版本号" }
+          $version = $Matches[1]
+          $tag = "${GITHUB_REF_NAME}"
+          if ($tag -ne "v$version") { throw "标签 $tag 与版本号 $version 不一致" }
+          Write-Host "发布版本 v$version"
+
       - name: Test
         run: dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj --configuration Release
 
-      # Self-contained: users get an exe that runs without installing .NET.
+      # 自包含单文件：用户不需要装 .NET
       - name: Publish (self-contained, single file)
         run: >
           dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
@@ -39,33 +51,60 @@ jobs:
           -p:EnableCompressionInSingleFile=true
           --output publish
 
+      # 个人配置绝不能进发布包
+      - name: 清理个人配置
+        shell: pwsh
+        run: |
+          Remove-Item -Force -ErrorAction SilentlyContinue publish\folders.json
+          Remove-Item -Force -ErrorAction SilentlyContinue publish\*.pdb
+
+      # MSI 安装包（WiX）。应用内更新就是下载这个文件并静默升级。
+      - name: Build MSI installer
+        run: >
+          dotnet build installer/QuickLauncher.Installer.wixproj
+          --configuration Release
+          --output installer\out
+
       - name: Collect release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item publish/QuickLauncher.exe release/ -Force
-          Copy-Item folders.example.json release/ -Force
-          Copy-Item README.md release/README.md -Force
-          Copy-Item LICENSE release/LICENSE -Force
+          Copy-Item installer\out\*.msi release\ -Force
+          Copy-Item publish\QuickLauncher.exe release\ -Force
+          Copy-Item publish\folders.example.json release\ -Force
+          Copy-Item README.md release\README.md -Force
+          Copy-Item LICENSE release\LICENSE -Force
           Get-ChildItem release | Format-Table Name, Length
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            release/*.msi
             release/QuickLauncher.exe
             release/folders.example.json
             release/README.md
             release/LICENSE
           generate_release_notes: true
           body: |
-            ## Download
+            ## 下载
 
-            **`QuickLauncher.exe`** - single file, no .NET installation needed.
-            Put it anywhere, run it, and configure your folders in the app.
+            **推荐：`QuickLauncher-Setup-版本号.msi`**
 
-            Also included: `folders.example.json` (config template) and `README.md`.
+            双击安装，会装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，
+            免管理员权限，自动创建开始菜单快捷方式，
+            卸载入口在「设置 → 应用 → 已安装的应用」。
 
-            ### PowerShell alternative
+            应用内也可以直接升级：**设置 → 关于 → 检查更新**，
+            应用会下载新安装包、校验 SHA256，然后静默完成升级。
 
-            Clone the repository and double-click `run.bat` - no .NET required.
+            **便携版：`QuickLauncher.exe`**
+
+            单文件自包含，不需要安装 .NET，也不需要安装程序，
+            放到任意目录双击即可（配置和日志就在 exe 旁边）。
+
+            另附：`folders.example.json`（配置模板）、`README.md`、`LICENSE`。
+
+            ### PowerShell 方式
+
+            克隆仓库后双击 `run.bat`，读的是同一份配置文件。

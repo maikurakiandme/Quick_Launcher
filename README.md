@@ -17,28 +17,40 @@ Put the images in docs/ (see docs/README.md), then uncomment the two lines below
 
 - **One window, N tabs** - your folders open side by side in Explorer's tab bar
 - **Folder groups** - keep a "work" set and a "daily" set, switch with one click
+- **One-click updates** - the app checks for a new release, verifies it and upgrades silently
+- **Windows 11 Fluent look** - rounded corners, light/dark theme, follows the system
 - **Two entry points** - a WPF app (GUI) or a pure PowerShell script, pick either
 - **Zero dependencies** - no browser extension, no third-party software
-- **Offline** - no network access, no telemetry, no analytics
 
 ## Requirements
 
 - **Windows 11 22H2 or newer** for the tab experience. Windows 10 Explorer has
   no tab bar, so the app degrades to opening separate windows there.
-- For the WPF app: [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-  (or the SDK, if you build from source)
+- The installer is self-contained, so **no .NET installation required**
+- Building from source needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - For the PowerShell entry point: nothing - Windows ships PowerShell 5.1
 
 ## Quick start
 
-### Option A - download the exe (recommended)
+### Option A - install the MSI (recommended)
 
-1. Grab `QuickLauncher.exe` from the [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases)
-   - it is a single self-contained file, **no .NET installation required**
-2. Put it anywhere (e.g. `C:\Tools\`) and run it
-3. Click **Add** to pick your folders, then **Launch**
+1. Grab `QuickLauncher-Setup-<version>.msi` from the
+   [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases)
+2. Double-click to install (no administrator rights needed); a "Quick Launcher"
+   shortcut appears in the Start menu
+3. In the app, click **添加** (Add) to pick folders and **启动** (Launch) to open
+   them as tabs
 
-### Option B - build from source
+Install location: `%LOCALAPPDATA%\Programs\QuickLauncher`.
+To uninstall: Settings -> Apps -> Installed apps -> Quick Launcher.
+
+### Option B - portable exe (no installation)
+
+Download `QuickLauncher.exe` - a single self-contained file, **no .NET required**.
+Put it anywhere (e.g. `C:\Tools\`) and run it. The config and the log live next
+to the exe.
+
+### Option C - build from source
 
 ```bash
 git clone https://github.com/maikurakiandme/Quick_Launcher.git
@@ -55,80 +67,118 @@ dotnet run --project QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
 
 Visual Studio: open `QuickLauncher.sln`, press **F5**. VS Code: open the folder, press **F5**.
 
-### Option C - PowerShell only (no .NET)
+### Option D - PowerShell only (no .NET)
 
 Clone the repository and double-click **run.bat**. It reads the same config file.
 
+## The interface
+
+The UI is **Chinese**, built on the Windows 11 Fluent design language.
+
+- **Groups** - switch between "默认 / 工作 / ..." in the top right; each group keeps
+  its own folder list
+- **Toolbar** - add, remove, move up, move down, save
+- **启动** (Launch) - opens every folder of the current group as Explorer tabs
+- **设置** (Settings, gear icon in the top right):
+  - Appearance: follow the system / light / dark
+  - Startup: launch the last group on startup, check for updates on startup
+  - Files: where the config lives, open its folder
+  - About: version, check for updates, open the releases page
+
+## Updates
+
+- **In-app**: Settings -> About -> 检查更新 (Check for updates). The app queries the
+  GitHub Releases API, downloads the new installer (with a progress bar and resume
+  support), verifies its SHA256 against the published digest and upgrades silently.
+- Or download manually from the [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases).
+- Only "check for updates" touches the network, and it only calls `api.github.com`.
+  **Nothing about your machine is uploaded.**
+
 ## Configuration
 
-| File | In git? | Purpose |
+| File | In the repo? | Purpose |
 |---|---|---|
-| `folders.example.json` | yes | Template with placeholder paths - the starting point |
-| `folders.json` | **no** (git-ignored) | **Your** configuration |
+| `folders.example.json` | yes | Template with placeholder paths |
+| `folders.json` | **no** (git ignored) | **Your** folder configuration |
+| `settings.json` | **no** (git ignored) | Theme and app settings |
 
-Copy the template and edit it. If `folders.json` is missing, the app falls back
-to the template - nothing breaks, the placeholder paths are simply skipped.
+Copy the template and edit it. Without a `folders.json` the app falls back to the
+template - the placeholder paths are simply skipped.
 
-### Format (v3 - multiple groups)
+### Format (v3, multiple groups)
 
 ```json
 {
   "groups": [
     {
-      "name": "Default",
+      "name": "默认",
       "folders": [
-        { "path": "C:\\Users\\You\\Desktop" },
-        { "path": "C:\\Users\\You\\Documents" }
+        { "path": "C:\\Users\\you\\Desktop" },
+        { "path": "C:\\Users\\you\\Documents" }
       ]
     },
     {
-      "name": "Work",
+      "name": "工作",
       "folders": [
         { "path": "D:\\Work" },
         { "path": "D:\\Project" }
       ]
     }
   ],
-  "activeGroup": "Default"
+  "activeGroup": "默认"
 }
 ```
 
-- Field names must be **lowercase** (`groups` / `activeGroup` / `name` / `folders`)
-- `activeGroup` selects the group the launcher opens
-- Folder entries may also be plain strings (`"C:\\path"`); both shapes are read
-- The older single-group format `{ "folders": [...] }` still works
-- **Network paths (`\\server\share`) are refused on purpose** - see
-  [Security](#security--privacy)
+- All field names must be **lowercase** (`groups` / `activeGroup` / `name` / `folders`)
+- `activeGroup` decides which group opens on startup
+- `folders` also accepts plain strings (`"C:\\path"`)
+- The old single-group format `{ "folders": [...] }` still works
+- **UNC paths (`\\server\share`) are refused on purpose** - see [Security](#security--privacy)
+
+### Settings (settings.json)
+
+```json
+{
+  "theme": "System",
+  "autoLaunchOnStartup": false,
+  "checkUpdateOnStartup": false
+}
+```
+
+- `theme`: `System` (follow the system), `Light` or `Dark`
+- `autoLaunchOnStartup`: open the last group as soon as the app starts
+- `checkUpdateOnStartup`: check for updates on startup (off by default)
 
 ## How it works
 
-The launcher starts `explorer.exe` on the first folder, then uses Win32 +
-clipboard + `SendKeys` to add the remaining folders as tabs:
+The app lets `explorer.exe` open the first folder, then uses Win32 + the clipboard
++ `SendKeys` to turn the rest into tabs:
 
-1. `EnumWindows` finds the Explorer window (`CabinetWClass`) **that this launch created**
+1. `EnumWindows` finds the **newly created** Explorer window (`CabinetWClass`)
 2. `Ctrl+T` opens a new tab
 3. `Ctrl+L` focuses the address bar
-4. the path is pasted from the clipboard (this avoids the Chinese IME turning
-   `\` into `,`)
+4. The path is pasted from the clipboard (this dodges Chinese IME turning `\` into `,`)
 5. `Enter` navigates
 
-The clipboard is captured in full beforehand and restored afterwards - your
-copied files and images survive a launch.
+The clipboard is captured in full before and restored afterwards - your copied files
+and images are not lost.
 
 ## Security & privacy
 
 Quick Launcher runs entirely on your machine.
 
-- **No network calls, no telemetry, no analytics, no update check.**
+- **Nothing is uploaded. No telemetry, no analytics.**
+- Only "check for updates" uses the network, and it only talks to `api.github.com`
+  (the public Releases endpoint). The request contains no local paths, no folder
+  list and no identifier.
 - Your folder list stays in `folders.json` next to the app.
-- The clipboard is read and restored locally; it is never sent anywhere.
+- The clipboard is read and restored locally; it never leaves the machine.
 - Logs (`quicklauncher.log` / `launcher.log`) stay in the app folder.
-- Network paths are refused: opening `\\host\share` makes Windows authenticate
-  against that host, which can leak credentials.
-- The config is written atomically; the previous version is kept as
-  `folders.json.bak`.
-- The PowerShell entry point uses your machine's execution policy and only falls
-  back to `Bypass` when the script was blocked from starting.
+- UNC paths are refused: opening `\\host\share` makes Windows authenticate against
+  that host, which can leak credentials.
+- The config is written atomically, the previous version is kept as `folders.json.bak`.
+- The PowerShell entry point uses the machine execution policy and only falls back
+  to `Bypass` when the script did not start at all.
 
 See [SECURITY.md](SECURITY.md) for the full picture.
 
@@ -136,14 +186,15 @@ See [SECURITY.md](SECURITY.md) for the full picture.
 
 | Symptom | Fix |
 |---|---|
-| Tabs open in the wrong Explorer window | Close other Explorer windows first, or click the target window once and press `Ctrl+T` manually |
-| Path shows `、` instead of `\` | Switch to an English input method and try again |
-| A folder does not open | Check the path; missing folders are skipped and logged as `[MISS]` |
-| "Load failed" in the status bar | The config file is not valid JSON - open it and fix the syntax |
-| Which file is being used? | The path is shown at the bottom of the app window |
-| Nothing happens at all | Check `quicklauncher.log` / `launcher.log` for `[ERROR]` lines |
+| Tabs open in the wrong Explorer window | Close other Explorer windows first, or click the target window before `Ctrl+T` |
+| `\` shows up as `、` | Switch to an English IME and try again |
+| One folder did not open | Check the path; missing ones are skipped and logged as `[MISS]` |
+| Status bar says "读取失败" | The config is not valid JSON - open it and fix the syntax |
+| Which file is actually used? | The full path is shown at the bottom of the window |
+| Nothing happens at all | Look for `[ERROR]` lines in `quicklauncher.log` / `launcher.log` |
+| Update check fails | No network or GitHub rate limit - download manually from the releases page |
 
-More cases are collected in [AGENTS.md](AGENTS.md).
+More cases in [AGENTS.md](AGENTS.md).
 
 ## Development
 
@@ -152,9 +203,10 @@ dotnet build QuickLauncher.sln
 dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ```
 
-CI runs on every push; tagging `v*` publishes a single-file build to Releases.
+Every push runs CI; tagging `v*` publishes the MSI installer and the portable
+build to Releases.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 
 ## License
 

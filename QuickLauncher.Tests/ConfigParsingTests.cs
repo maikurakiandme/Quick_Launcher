@@ -92,6 +92,6 @@ public sealed class ConfigParsingTests : IDisposable
     public void Reports_error_instead_of_throwing_on_broken_json()
     {
         var vm = LoadFrom("{ this is not json ");
-        Assert.Contains("Load failed", vm.Status);
+        Assert.Contains("读取失败", vm.Status);
     }
 }

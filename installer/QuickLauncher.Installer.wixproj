@@ -1,0 +1,17 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <PropertyGroup>
+    <OutputName>QuickLauncher-Setup-$(Version)</OutputName>
+    <OutputType>Package</OutputType>
+    <!-- 发布目录：由 CI 先 dotnet publish 到这个路径 -->
+    <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildProjectDirectory)\..\publish</PublishDir>
+    <IconPath Condition="'$(IconPath)' == ''">$(MSBuildProjectDirectory)\..\QuickLauncher.Wpf\app.ico</IconPath>
+    <!--
+      ICE64 / ICE91：按用户安装到用户目录时的常规告警。
+      我们已经用 HKCU KeyPath + RemoveFile 处理了卸载清理，这里降级为警告。
+    -->
+    <SuppressIces>ICE64;ICE91</SuppressIces>
+    <DefineConstants>Version=$(Version);PublishDir=$(PublishDir);IconPath=$(IconPath)</DefineConstants>
+  </PropertyGroup>
+
+</Project>

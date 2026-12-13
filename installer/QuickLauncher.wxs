@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Quick Launcher 安装包（MSI）。
+
+  设计要点：
+  - 按用户安装（Scope=perUser），装在 %LOCALAPPDATA%\Programs\QuickLauncher，
+    不需要管理员权限，这样应用内的「静默升级」不会被 UAC 拦下；
+  - MajorUpgrade 让新版本能自动替换旧版本，卸载项留在「设置 → 应用」里；
+  - 文件从发布目录抓取（PublishDir 由 wixproj 传入）。
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package Name="Quick Launcher"
+           Manufacturer="maikurakiandme"
+           Version="$(Version)"
+           UpgradeCode="7B3E4C1A-9C25-4E3B-9E2A-6D2F5A8C1B40"
+           Scope="perUser"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="已经安装了更新版本的 Quick Launcher，请先卸载新版本再安装旧版本。" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/maikurakiandme/Quick_Launcher" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- 安装目录：每个用户自己的 Programs 目录 -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="Programs\QuickLauncher">
+        <!-- 按用户安装时，组件必须用 HKCU 注册表项做 KeyPath（ICE38） -->
+        <Component Id="AppExeComponent" Guid="9F2D5B41-7C08-4A6E-B3D9-15E8A4C27F60">
+          <File Id="QuickLauncherExe" Source="$(PublishDir)\QuickLauncher.exe" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\maikurakiandme\Quick Launcher"
+                         Name="AppExe"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+        <Component Id="AppConfigTemplateComponent" Guid="4E8C1A76-53B9-4D2F-9A64-C3E7B05D18F2">
+          <File Id="FoldersExampleJson" Source="$(PublishDir)\folders.example.json" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\maikurakiandme\Quick Launcher"
+                         Name="ConfigTemplate"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+        <!-- 卸载时清掉安装目录（ICE64） -->
+        <Component Id="InstallFolderCleanupComponent" Guid="6D3B90E2-1F47-4A85-B0C6-9E27D5148A3B" Directory="INSTALLFOLDER">
+          <RegistryValue Root="HKCU"
+                         Key="Software\maikurakiandme\Quick Launcher"
+                         Name="InstallFolder"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+          <RemoveFile Id="RemoveInstallFolderFiles" Name="*" On="uninstall" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- 开始菜单入口 -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppShortcutFolder" Name="Quick Launcher">
+        <Component Id="AppShortcutComponent" Guid="2C1F6E4B-9A3D-4C57-9B2E-7D4C8A5F1E23">
+          <Shortcut Id="AppShortcut"
+                    Name="Quick Launcher"
+                    Description="把多个文件夹一次开成资源管理器的标签页"
+                    Target="[INSTALLFOLDER]QuickLauncher.exe"
+                    WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveAppShortcutFolder" On="uninstall" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\maikurakiandme\Quick Launcher"
+                         Name="Installed"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+  </Package>
+</Wix>

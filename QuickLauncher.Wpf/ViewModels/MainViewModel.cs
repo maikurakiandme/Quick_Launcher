@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
+using QuickLauncher.Wpf.Localization;
 using QuickLauncher.Wpf.Models;
 using QuickLauncher.Wpf.Services;
 
@@ -27,7 +28,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly string _configPath;
 
     /// <summary>Shipped sample config - never written to (see <see cref="SaveTargetPath"/>).</summary>
-    private const string ExampleFileName = "folders.example.json";
+    private const string ExampleFileName = ConfigLocator.ExampleFileName;
 
     /// <summary>
     /// Decide which config file to use.
@@ -35,26 +36,10 @@ public sealed class MainViewModel : ObservableObject
     /// upward for the shipped sample (fresh clone has no folders.json).
     /// </summary>
     public static string ResolveConfigPath(string baseDirectory)
-    {
-        var local = Path.Combine(baseDirectory, "folders.json");
-        if (File.Exists(local)) return local;
-
-        return FindUpward(baseDirectory, "folders.json")
-            ?? FindUpward(baseDirectory, ExampleFileName)
-            ?? local;
-    }
+        => ConfigLocator.ResolveConfigPath(baseDirectory);
 
     private static string? FindUpward(string baseDirectory, string fileName)
-    {
-        var dir = new DirectoryInfo(baseDirectory);
-        while (dir != null)
-        {
-            var candidate = Path.Combine(dir.FullName, fileName);
-            if (File.Exists(candidate)) return candidate;
-            dir = dir.Parent;
-        }
-        return null;
-    }
+        => ConfigLocator.FindUpward(baseDirectory, fileName);
 
     private static readonly JsonSerializerOptions JsonReadOpts = new()
     {
@@ -90,6 +75,21 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Absolute path of the config file in use - shown in the UI.</summary>
     public string ConfigPathText { get; }
 
+    /// <summary>当前选中的文件夹（工具栏按钮通过它取操作对象）。</summary>
+    private FolderItem? _selectedFolder;
+    public FolderItem? SelectedFolder
+    {
+        get => _selectedFolder;
+        set
+        {
+            if (SetField(ref _selectedFolder, value))
+                RaiseCanExecuteChangedForFolderCommands();
+        }
+    }
+
+    /// <summary>列表为空时显示占位提示。</summary>
+    public Visibility EmptyStateVisibility => Folders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>Application version - shown in the UI.</summary>
     public string VersionText { get; }
 
@@ -107,7 +107,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private string _status = "Ready.";
+    private string _status = Strings.StatusReady;
     public string Status
     {
         get => _status;
@@ -150,13 +150,10 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(string? configPath)
     {
         _configPath = configPath ?? ResolveConfigPath(AppContext.BaseDirectory);
-        _groupChangedHandler = (_, _) => Status = "Group modified (remember to Save).";
+        _groupChangedHandler = (_, _) => Status = Strings.StatusGroupModified;
 
-        ConfigPathText = $"Config: {_configPath}";
-        VersionText = "v" + (Assembly.GetExecutingAssembly()
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
-            ?? "?");
+        ConfigPathText = $"{Strings.ConfigPrefix}：{_configPath}";
+        VersionText = AppVersion.Text;
 
         AddCommand        = new RelayCommand(_ => AddFolder(),      _ => !IsBusy && ActiveGroup != null);
         RemoveCommand     = new RelayCommand(o => RemoveFolder(o as FolderItem), o => o is FolderItem && !IsBusy && ActiveGroup != null);
@@ -181,6 +178,7 @@ public sealed class MainViewModel : ObservableObject
             foreach (var f in ActiveGroup.Folders)
                 Folders.Add(f);
         }
+        Raise(nameof(EmptyStateVisibility));
     }
 
     private void RaiseCanExecuteChangedForFolderCommands()
@@ -208,7 +206,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!File.Exists(_configPath))
             {
-                Status = "No folders.json - click Add to start.";
+                Status = Strings.StatusNoConfig;
                 return;
             }
             var json = File.ReadAllText(_configPath);
@@ -253,18 +251,18 @@ public sealed class MainViewModel : ObservableObject
             }
             else
             {
-                Status = "Empty or invalid folders.json.";
+                Status = Strings.StatusEmptyInvalid;
                 return;
             }
 
             if (ActiveGroup != null)
-                Status = $"Loaded {Groups.Count} group(s), active: {ActiveGroup.Name} ({ActiveGroup.Folders.Count} folders).";
+                Status = Strings.Fmt(Strings.StatusLoaded, Groups.Count, ActiveGroup.Name, ActiveGroup.Folders.Count);
             else
-                Status = "No active group.";
+                Status = Strings.StatusNoActiveGroup;
         }
         catch (Exception ex)
         {
-            Status = $"Load failed: {ex.Message}";
+            Status = Strings.Fmt(Strings.StatusLoadFailed, ex.Message);
         }
     }
 
@@ -286,11 +284,11 @@ public sealed class MainViewModel : ObservableObject
             };
             var json = JsonSerializer.Serialize(cfg, JsonWriteOpts);
             WriteConfigAtomic(SaveTargetPath(), json);
-            Status = $"Saved at {DateTime.Now:HH:mm:ss}.";
+            Status = Strings.Fmt(Strings.StatusSaved, DateTime.Now.ToString("HH:mm:ss"));
         }
         catch (Exception ex)
         {
-            Status = $"Save failed: {ex.Message}";
+            Status = Strings.Fmt(Strings.StatusSaveFailed, ex.Message);
         }
     }
 
@@ -344,18 +342,18 @@ public sealed class MainViewModel : ObservableObject
     private void AddFolder()
     {
         if (ActiveGroup == null) return;
-        var dlg = new OpenFolderDialog { Title = "Select folder" };
+        var dlg = new OpenFolderDialog { Title = Strings.DlgSelectFolderTitle };
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
         {
             var path = dlg.FolderName;
             if (ActiveGroup.Folders.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
             {
-                Status = "Already in this group.";
+                Status = Strings.StatusAlreadyInGroup;
                 return;
             }
             ActiveGroup.Folders.Add(new FolderItem { Path = path });
             SyncFoldersProxy();
-            Status = $"Added: {path}";
+            Status = Strings.Fmt(Strings.StatusAdded, path);
         }
     }
 
@@ -364,7 +362,7 @@ public sealed class MainViewModel : ObservableObject
         if (item == null || ActiveGroup == null) return;
         ActiveGroup.Folders.Remove(item);
         SyncFoldersProxy();
-        Status = $"Removed: {item.Path}";
+        Status = Strings.Fmt(Strings.StatusRemoved, item.Path);
     }
 
     private bool CanMove(FolderItem? item, int delta)
@@ -386,18 +384,18 @@ public sealed class MainViewModel : ObservableObject
 
     private void AddGroup()
     {
-        var name = PromptForInput("New group name:", "Add Group");
+        var name = PromptForInput(Strings.DlgNewGroupPrompt, Strings.DlgNewGroupTitle);
         if (string.IsNullOrWhiteSpace(name)) return;
         if (Groups.Any(g => g.Name == name))
         {
-            Status = $"Group '{name}' already exists.";
+            Status = Strings.Fmt(Strings.StatusGroupExists, name);
             return;
         }
         var group = new FolderGroup { Name = name };
         TrackGroup(group);
         Groups.Add(group);
         ActiveGroup = group;
-        Status = $"Added group: {name}";
+        Status = Strings.Fmt(Strings.StatusGroupAdded, name);
     }
 
     private void RemoveGroup()
@@ -406,34 +404,37 @@ public sealed class MainViewModel : ObservableObject
         var name = ActiveGroup.Name;
         if (Groups.Count <= 1)
         {
-            Status = "Cannot remove the last group.";
+            Status = Strings.StatusCannotRemoveLast;
             return;
         }
         var result = System.Windows.MessageBox.Show(
-            $"Delete group '{name}' and its {ActiveGroup.Folders.Count} folder(s)?",
-            "Remove Group",
+            Strings.Fmt(Strings.DlgRemoveGroupConfirm, name, ActiveGroup.Folders.Count),
+            Strings.DlgRemoveGroupTitle,
             MessageBoxButton.OKCancel,
             MessageBoxImage.Warning);
         if (result != MessageBoxResult.OK) return;
         var idx = Groups.IndexOf(ActiveGroup);
         Groups.Remove(ActiveGroup);
         ActiveGroup = Groups[Math.Max(0, idx - 1)];
-        Status = $"Removed group: {name}";
+        Status = Strings.Fmt(Strings.StatusGroupRemoved, name);
     }
 
     private void RenameGroup()
     {
         if (ActiveGroup == null) return;
-        var newName = PromptForInput($"Rename '{ActiveGroup.Name}' to:", "Rename Group", ActiveGroup.Name);
+        var newName = PromptForInput(
+            Strings.Fmt("将「{0}」重命名为：", ActiveGroup.Name),
+            Strings.DlgRenameGroupTitle,
+            ActiveGroup.Name);
         if (string.IsNullOrWhiteSpace(newName) || newName == ActiveGroup.Name) return;
         if (Groups.Any(g => g.Name == newName))
         {
-            Status = $"Group '{newName}' already exists.";
+            Status = Strings.Fmt(Strings.StatusGroupExists, newName);
             return;
         }
         var oldName = ActiveGroup.Name;
         ActiveGroup.Name = newName;
-        Status = $"Renamed: {oldName} -> {newName}";
+        Status = Strings.Fmt(Strings.StatusRenamed, oldName, newName);
     }
 
     private string? PromptForInput(string message, string title, string defaultValue = "")
@@ -456,15 +457,15 @@ public sealed class MainViewModel : ObservableObject
         {
             var folderPaths = ActiveGroup.Folders.Select(f => f.Path).ToList();
             await launcher.LaunchAsync(folderPaths, _launchCts.Token);
-            Status = $"Done. (group: {ActiveGroup.Name})";
+            Status = Strings.Fmt(Strings.StatusDone, ActiveGroup.Name);
         }
         catch (OperationCanceledException)
         {
-            Status = "Stopped.";
+            Status = Strings.StatusStopped;
         }
         catch (Exception ex)
         {
-            Status = $"Launch failed: {ex.Message}";
+            Status = Strings.Fmt(Strings.StatusLaunchFailed, ex.Message);
         }
         finally
         {
@@ -474,12 +475,21 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 启动即自动执行一次（设置里的「启动时自动打开上次分组」）。
+    /// </summary>
+    public void AutoLaunchActiveGroup()
+    {
+        if (ActiveGroup is null || ActiveGroup.Folders.Count == 0) return;
+        _ = LaunchAsync();
+    }
+
     private void Stop()
     {
         try
         {
             _launchCts?.Cancel();
-            Status = "Stopping...";
+            Status = Strings.StatusStopping;
         }
         catch (ObjectDisposedException)
         {

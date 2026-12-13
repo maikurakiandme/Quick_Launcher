@@ -1,8 +1,12 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using QuickLauncher.Wpf.Services;
+using QuickLauncher.Wpf.Theme;
 using QuickLauncher.Wpf.ViewModels;
+using QuickLauncher.Wpf.Views;
 
 namespace QuickLauncher.Wpf;
 
@@ -12,7 +16,51 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LoadIcon();
-        Loaded += (_, _) => ((MainViewModel)DataContext).Load();
+
+        SourceInitialized += OnSourceInitialized;
+        ThemeManager.ThemeChanged += OnThemeChanged;
+        Loaded += OnLoaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        var vm = (MainViewModel)DataContext;
+        vm.Load();
+
+        // 设置里勾了「启动时自动打开上次分组」就立刻执行一次。
+        if (SettingsService.Current.AutoLaunchOnStartup)
+            vm.AutoLaunchActiveGroup();
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        ApplyWindowChrome();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        ApplyWindowChrome();
+    }
+
+    /// <summary>
+    /// 把窗口装饰成 Windows 11 的样子：圆角 + 沉浸式深色标题栏。
+    /// 背景用 Fluent 分层纯色（原因见 DwmHelper 的注释）。
+    /// </summary>
+    private void ApplyWindowChrome()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        DwmHelper.TrySetRoundedCorners(hwnd);
+        DwmHelper.TrySetDarkTitleBar(hwnd, ThemeManager.IsDark);
+
+        Background = (System.Windows.Media.Brush?)FindResource("ApplicationBackgroundBrush");
+    }
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    {
+        var win = new SettingsWindow { Owner = this };
+        win.ShowDialog();
     }
 
     private void LoadIcon()
