@@ -7,7 +7,7 @@
 - **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
 - **用户**：自己用
 - **形态**：
-  - **WPF 入口**（推荐，v1.2.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
+  - **WPF 入口**（推荐，v1.3.2）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
   - **安装包**（推荐给普通用户）：`installer/` 下的 MSI，双击安装，免管理员权限，支持应用内静默升级
   - **PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，功能与 WPF 一致（1:1）
 - **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
@@ -349,6 +349,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 | 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
 | v1.0 PS 读 v3 时只跑一个组 | `activeGroup` 名字拼错 / 组里没 folders | 检查 `folders.json` 的 `activeGroup` 字段 |
 | 新克隆后启动，路径显示 `C:\Users\YourName\...` / 列表是空的 | 没有个人 `folders.json`，读的是模板 `folders.example.json` | 已修：读模板时展开 `%USERPROFILE%`、丢弃不存在的路径，并用当前用户真实目录兜底；仍不对就 `copy folders.example.json folders.json` 改路径 |
+| **检查更新报 416（Range Not Satisfiable）** | 本地 `.part` 已经等于文件全长（上一轮其实下完了，只是没改名），续传请求越界 | v1.3.1+ 会自动放弃续传、从头重下；旧版本需手动删 `%TEMP%\QuickLauncher\*.part` |
+| **检查更新报「另一个进程正在使用此文件」** | 下载完成后 `File.Move` 时文件流还开着（Windows 改名需要 DELETE 权限） | v1.3.1+ 已修：先关流再改名 |
+| 增量包下载失败后自动去下 58MB 整包 | 旧逻辑不区分「没增量包」与「下载失败」 | v1.3.2+ 已修：下载失败直接报错，不回退整包 |
 | Tab 开到了别的资源管理器窗口 | 旧逻辑取的是枚举到的第一个 CabinetWClass 窗口 | 已修：启动前快照已有窗口，优先选新建的 hwnd；仍不对就关掉其他窗口再跑 |
 | 用户的复制内容（文件/图片）没了 | 旧逻辑只快照剪贴板文本 | 已修：全格式快照 + 恢复；空剪贴板则恢复为空而不是留下路径 |
 | 配置写坏了 / 丢了 | 旧逻辑直写文件 | 已修：原子写入 + `folders.json.bak` 备份 |
@@ -379,6 +382,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **分组快捷键 / 全局热键**：一键切组并启动
 - **窗口置顶 / 每次启动清理旧标签**（现在 Tab 会累积）
 - **深色模式 / 主题跟随系统**：v1.1.0 已实现（跟随系统 / 浅色 / 深色）
+- **增量更新**：v1.3.0 已实现（app 清单 + 增量包 ~355KB，整包 MSI 降级为回退通道）
 - **中英文界面切换**：文案已集中在 `Strings.cs`，加语言只是扩展这一个文件
 
 ## 红线（绝对不做）
@@ -416,11 +420,17 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ## 发布流程
 
 - **CI**：每次推 `main` / 提 PR → `.github/workflows/ci.yml`：Release 构建 + 测试 + `launcher.ps1` 语法检查 + **MSI 能构建出来**
-- **Release**：打 `git tag v1.1.0 && git push origin v1.1.0` → `.github/workflows/release.yml` 自动产出
-  - `QuickLauncher-Setup-<版本>.msi`（安装包，应用内更新下载的就是它）
-  - `QuickLauncher.exe`（便携版）
+- **Release**：打 `git tag v1.3.2 && git push origin v1.3.2` → `.github/workflows/release.yml` 自动产出
+  - `QuickLauncher-Setup-<版本>.msi`（整包安装，首次安装 / 运行时升级 / 回退用，~55MB）
+  - `QuickLauncher-<版本>-app.zip`（**增量包**，~355KB，应用内更新实际下载的就是它）
+  - `QuickLauncher.exe`（便携版，单文件，~66MB）
   - `folders.example.json`、`README.md`、`LICENSE`
   - 工作流会**校验标签与版本号一致**，不一致直接失败
+- **发版后要验一次增量更新**（只看“发布成功”不够）：
+  1. 装上一版的 MSI
+  2. 启动 → 设置 → 关于 → 检查更新 → 确认
+  3. 看它下的是几百 KB 而不是 55MB，且自动重启后版本号变新
+  - 这条链路涉及真实网络（GitHub + 代理），单元测试盖不到
 - **版本号规则（硬规则）**：`Major.Minor.Patch`
   - **版本号只改一处**：根目录 `Directory.Build.props` 的 `<Version>`（WPF 工程和 MSI 安装包共用）
   - **改功能 / 新增能力 / 配置 schema 变更** → 动**第二位**（Minor）：1.1.0 → 1.2.0
