@@ -44,6 +44,34 @@ public sealed class UpdateService
 {
     private const string RepoApiBase = "https://api.github.com/repos/maikurakiandme/Quick_Launcher/releases/latest";
 
+    /// <summary>
+    /// 允许用环境变量把「更新源」指到本地（离线测试用）。
+    ///
+    /// <b>只接受回环地址</b>（127.0.0.1 / localhost）：否则一个恶意环境变量
+    /// 就能把更新指向别人的服务器，让应用下载并执行任意代码。
+    /// </summary>
+    public const string UpdateApiOverrideEnv = "QUICKLAUNCHER_UPDATE_API";
+
+    /// <summary>当前生效的「最新版本」接口地址。</summary>
+    public static string ApiBase
+    {
+        get
+        {
+            var overrideUrl = Environment.GetEnvironmentVariable(UpdateApiOverrideEnv);
+            if (!string.IsNullOrWhiteSpace(overrideUrl) && IsLoopback(overrideUrl))
+                return overrideUrl.TrimEnd('/') + "/releases/latest";
+            return RepoApiBase;
+        }
+    }
+
+    /// <summary>是不是本机回环地址。</summary>
+    private static bool IsLoopback(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+        return uri.IsLoopback;
+    }
+
     private readonly HttpClient _http;
 
     public UpdateService(HttpClient? http = null)
@@ -56,7 +84,7 @@ public sealed class UpdateService
     /// <summary>查询最新发布版本。</summary>
     public async Task<ReleaseInfo> GetLatestAsync(CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync(RepoApiBase, ct).ConfigureAwait(false);
+        using var response = await _http.GetAsync(ApiBase, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         return ParseRelease(json);

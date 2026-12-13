@@ -44,10 +44,14 @@ public partial class MainWindow : Window
     /// </summary>
     private void ShowUpdateResult(MainViewModel vm)
     {
+        // 助手留下的旧文件（.qlold）这时已经不被占用，可以删了。
+        UpdateRunner.CleanupLeftovers(UpdateHelper.ResultPath);
+
         var result = UpdateHelper.ReadResult(UpdateHelper.ResultPath);
         if (string.IsNullOrEmpty(result)) return;
 
-        try { File.Delete(UpdateHelper.ResultPath); } catch { /* best effort */ }
+        // 结果文件改名保留（.last.txt），下次出问题还能查
+        try { File.Move(UpdateHelper.ResultPath, UpdateHelper.LastResultPath, overwrite: true); } catch { /* best effort */ }
 
         if (result.StartsWith("failed", StringComparison.OrdinalIgnoreCase))
         {

@@ -15,6 +15,15 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // 助手模式：程序自己再启动一次来打补丁（--apply-patch / --install-msi）。
+        // 必须在建任何窗口之前处理完——这个模式不开界面。
+        if (UpdateRunner.IsHelperMode(e.Args))
+        {
+            var code = UpdateRunner.Run(e.Args);
+            Shutdown(code);
+            return;
+        }
+
         // 发布流程会跑一次 `QuickLauncher.exe --export-manifest <目录>`：
         // 由程序自己生成 app 清单，保证发布端与客户端的格式永远一致。
         var exportIndex = Array.FindIndex(e.Args, a =>
