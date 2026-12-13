@@ -152,13 +152,21 @@ try {
     /// 起一个助手进程执行替换。返回结果文件路径（应用下次启动时读它）。
     /// </summary>
     public static string Schedule(AppUpdatePlan plan, out int helperPid)
-        => Schedule(plan, Environment.ProcessId, out helperPid);
+        => Schedule(plan, Environment.ProcessId, ResultPath, out helperPid);
 
     /// <summary>
     /// 起一个助手进程执行替换。<paramref name="waitPid"/> 是助手要等待退出的进程
     /// （一般是主程序自己；测试里传 0 表示不等）。
     /// </summary>
     public static string Schedule(AppUpdatePlan plan, int waitPid, out int helperPid)
+        => Schedule(plan, waitPid, ResultPath, out helperPid);
+
+    /// <summary>
+    /// 起一个助手进程执行替换。
+    /// <paramref name="resultPath"/> 指定结果文件位置（生产用 <see cref="ResultPath"/>；
+    /// 测试要用临时路径，否则会往真实的结果文件里写东西）。
+    /// </summary>
+    public static string Schedule(AppUpdatePlan plan, int waitPid, string resultPath, out int helperPid)
     {
         var workDir = Path.Combine(Path.GetTempPath(), "QuickLauncher", "apply-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
@@ -167,11 +175,11 @@ try {
         File.WriteAllText(scriptPath, Script, new UTF8Encoding(false));
         var startedPath = Path.Combine(workDir, "started.txt");
 
-        var resultPath = ResultPath;
-        Directory.CreateDirectory(Path.GetDirectoryName(resultPath)!);
+        var resolvedResultPath = Path.GetFullPath(resultPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(resolvedResultPath)!);
 
         // 上一次的结果先清掉，免得把旧结果当成本次的
-        try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { /* best effort */ }
+        try { if (File.Exists(resolvedResultPath)) File.Delete(resolvedResultPath); } catch { /* best effort */ }
 
         var args = new StringBuilder()
             .Append(PowerShellPrefix).Append('"').Append(scriptPath).Append('"')
@@ -180,7 +188,7 @@ try {
             .Append(" -TargetDir \"").Append(plan.TargetDir).Append('"')
             .Append(" -Files \"").Append(string.Join(';', plan.Files)).Append('"')
             .Append(" -ExePath \"").Append(plan.ExePath).Append('"')
-            .Append(" -ResultPath \"").Append(resultPath).Append('"')
+            .Append(" -ResultPath \"").Append(resolvedResultPath).Append('"')
             .Append(" -StartedPath \"").Append(startedPath).Append('"')
             .ToString();
 
@@ -195,7 +203,7 @@ try {
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动更新助手进程。");
         helperPid = proc.Id;
         WaitForHelperReady(proc, startedPath);
-        return resultPath;
+        return resolvedResultPath;
     }
 
     /// <summary>
@@ -209,7 +217,9 @@ try {
     /// </summary>
     private static void WaitForHelperReady(Process proc, string startedPath)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        // 10 秒：慢机器上 PowerShell 冷启动可能要几秒；真出问题时助手会秒退，
+        // 循环里 HasExited 会立刻发现，不会真的等满。
+        var deadline = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < deadline)
         {
             if (File.Exists(startedPath)) return;
@@ -221,7 +231,7 @@ try {
             }
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException("更新助手启动超时（5 秒没有响应），更新已取消。");
+        throw new InvalidOperationException("更新助手启动超时（10 秒没有响应），更新已取消。");
     }
 
     /// <summary>

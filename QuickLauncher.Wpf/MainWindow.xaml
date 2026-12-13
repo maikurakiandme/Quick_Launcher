@@ -128,7 +128,7 @@
                         Background="{DynamicResource ApplicationBackgroundSecondaryBrush}"
                         BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
                         BorderThickness="1"
-                        Visibility="{Binding StatusVisible}">
+                        Visibility="{Binding StatusVisibility}">
                     <TextBlock Text="{Binding Status}" Style="{StaticResource FluentBodyText}" />
                 </Border>
             </Grid>

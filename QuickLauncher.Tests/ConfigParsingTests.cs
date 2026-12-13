@@ -94,4 +94,12 @@ public sealed class ConfigParsingTests : IDisposable
         var vm = LoadFrom("{ this is not json ");
         Assert.Contains("读取失败", vm.Status);
     }
+
+    [Fact]
+    public void Loading_the_config_does_not_pop_up_a_status_toast()
+    {
+        // 回归：加载完配置不应该弹出提示条（「已加载 N 个分组」这种日常状态不打扰用户）
+        var vm = LoadFrom("""{ "groups": [ { "name": "g", "folders": [{ "path": "C:\\a" }] } ], "activeGroup": "g" }""");
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.StatusVisibility);
+    }
 }

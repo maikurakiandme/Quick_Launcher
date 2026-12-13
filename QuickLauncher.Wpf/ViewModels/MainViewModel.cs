@@ -127,12 +127,17 @@ public sealed class MainViewModel : ObservableObject
         set => SetField(ref _status, value);
     }
 
-    /// <summary>状态提示是否可见：只在真的有反馈时才出现，过几秒自动消失。</summary>
-    private bool _statusVisible;
-    public bool StatusVisible
+    /// <summary>
+    /// 状态提示是否可见：只在真的有反馈时才出现，过几秒自动消失。
+    ///
+    /// 用 Visibility 类型而不是 bool：WPF 不会把 bool 自动转成 Visibility，
+    /// 直接绑 bool 会绑定失败 → Visibility 保持默认的 Visible → 提示条永远显示。
+    /// </summary>
+    private Visibility _statusVisibility = Visibility.Collapsed;
+    public Visibility StatusVisibility
     {
-        get => _statusVisible;
-        private set => SetField(ref _statusVisible, value);
+        get => _statusVisibility;
+        private set => SetField(ref _statusVisibility, value);
     }
 
     /// <summary>状态提示自动隐藏的计时器。</summary>
@@ -146,7 +151,7 @@ public sealed class MainViewModel : ObservableObject
     private void ShowStatus(string message, bool sticky = false)
     {
         Status = message;
-        StatusVisible = true;
+        StatusVisibility = Visibility.Visible;
         _statusTimer.Stop();
         if (!sticky) _statusTimer.Start();
     }
@@ -198,7 +203,7 @@ public sealed class MainViewModel : ObservableObject
         _statusTimer.Tick += (_, _) =>
         {
             _statusTimer.Stop();
-            StatusVisible = false;
+            StatusVisibility = Visibility.Collapsed;
         };
 
         AddCommand        = new RelayCommand(_ => AddFolder(),      _ => !IsBusy && ActiveGroup != null);

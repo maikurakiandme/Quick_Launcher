@@ -97,7 +97,9 @@ public sealed class UpdateHelperTests : IDisposable
         };
 
         // WaitPid = 0：助手不等任何进程，直接干活。
-        UpdateHelper.Schedule(plan, 0, out _);
+        // 结果文件写测试自己的临时路径，不能污染生产的 %TEMP%\QuickLauncher\...
+        var resultPath = Path.Combine(_dir, "prod-result.txt");
+        UpdateHelper.Schedule(plan, 0, resultPath, out _);
 
         var targetFile = Path.Combine(target, "app.dll");
         var deadline = DateTime.UtcNow.AddSeconds(30);
