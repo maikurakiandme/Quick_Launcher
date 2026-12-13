@@ -1,141 +1,65 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!--
-  Quick Launcher 应用图标（唯一源文件）。
-
-  结构（从后往前）
-  1. 放射线 + 涟漪弧：加号徽章外侧的「刚被点了一下」的动势；
-  2. 品红 / 琥珀两个彩色 tab：从文件夹顶缘「后面」伸出来（画在后板之前）；
-  3. 浅蓝后板：经典文件夹轮廓 —— 左上凸耳（直角）+ 主体，四边比前板各大 12px；
-  4. 主蓝前板：盖住后板主体，只露出凸耳和四周一圈浅蓝边；
-  5. 顶缘阴影带：只压在凸耳 / tab 根部，做出「插进去」的层次；
-  6. 加号徽章：挂在主体右上角，白色圆角加号。
-
-  约定
-  - 画布 1024x1024，透明背景（不要底板）；
-  - 坐标全部绝对，方便逐个部件微调；
-  - 导出多尺寸 ICO 由 tools/build-icon.ps1 完成，不要手工改二进制。
--->
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <!-- 文件夹前板（主色） -->
-    <linearGradient id="gFront" x1="0" y1="372" x2="0" y2="904" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#42AAEE"/>
-      <stop offset="0.5" stop-color="#1279CC"/>
-      <stop offset="1" stop-color="#0B5CA5"/>
+    <linearGradient id="gBlue" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#3A96EA"/>
+      <stop offset="1" stop-color="#1A63C7"/>
     </linearGradient>
 
-    <!-- 文件夹后板（浅蓝，含凸耳） -->
-    <linearGradient id="gBack" x1="0" y1="296" x2="0" y2="916" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8FDCFB"/>
-      <stop offset="0.45" stop-color="#4FB4F0"/>
-      <stop offset="1" stop-color="#2A8FE0"/>
-    </linearGradient>
+    <!-- Shadow cast to the UPPER RIGHT. It lands right behind the plus, so the
+         white part of the plus that breaks out of the block stays readable. -->
+    <filter id="cardShadow" x="-40%" y="-40%" width="200%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="blur"/>
+      <feOffset in="blur" dx="20" dy="-18" result="off"/>
+      <feFlood flood-color="#0E2E52" flood-opacity="0.33" result="col"/>
+      <feComposite in="col" in2="off" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
 
-    <!-- 品红 tab -->
-    <linearGradient id="gMagenta" x1="0" y1="284" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFA3C4"/>
-      <stop offset="1" stop-color="#CB2F73"/>
-    </linearGradient>
-
-    <!-- 琥珀 tab -->
-    <linearGradient id="gAmber" x1="0" y1="262" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFDC80"/>
-      <stop offset="1" stop-color="#DE7F08"/>
-    </linearGradient>
-
-    <!-- 加号徽章 -->
-    <linearGradient id="gBadge" x1="0" y1="228" x2="0" y2="372" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6CC8F8"/>
-      <stop offset="1" stop-color="#0E63BA"/>
-    </linearGradient>
-
-    <!-- 左上柔光（无硬边的高光） -->
-    <radialGradient id="gGlow" cx="0.22" cy="0.06" r="0.85">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.04"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- 文件袋封口深色带 -->
-    <linearGradient id="gBottom" x1="0" y1="828" x2="0" y2="904" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#073E78" stop-opacity="0"/>
-      <stop offset="1" stop-color="#073E78" stop-opacity="0.5"/>
-    </linearGradient>
-    <!-- 顶缘阴影：压在 tab / 凸耳根部，做出「插进去」的层次 -->
-    <linearGradient id="gEdgeShadow" x1="0" y1="356" x2="0" y2="382" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#052B4E" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#052B4E" stop-opacity="0"/>
-    </linearGradient>
-
-    <clipPath id="clipFront">
-      <path d="M 120,372 H 800 A 64,64 0 0 1 864,436 V 820 A 84,84 0 0 1 780,904 H 180
-               A 84,84 0 0 1 96,820 V 396 A 24,24 0 0 1 120,372 Z"/>
-    </clipPath>
-
-    <!-- 锥形放射线：内端宽外端窄的梯形，三种长度，绕徽章圆心旋转即成 -->
-    <path id="rayS" d="M 84,-7 L 114,-3 L 114,3 L 84,7 Z"/>
-    <path id="rayM" d="M 84,-8.5 L 136,-3.5 L 136,3.5 L 84,8.5 Z"/>
-    <path id="rayL" d="M 84,-9.5 L 160,-4 L 160,4 L 84,9.5 Z"/>
+    <!-- The plus gets its own tight shadow as well. -->
+    <filter id="plusShadow" x="-90%" y="-90%" width="280%" height="280%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="blur"/>
+      <feOffset in="blur" dx="6" dy="8" result="off"/>
+      <feFlood flood-color="#0B2A4E" flood-opacity="0.45" result="col"/>
+      <feComposite in="col" in2="off" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
 
-  <g transform="translate(0,-14)">
-    <!-- 点击涟漪：紧贴徽章的一段弧环 -->
-    <path d="M 748,254 A 108,108 0 0 1 944,254" fill="none" stroke="#0F6CBD"
-          stroke-opacity="0.26" stroke-width="9" stroke-linecap="round"/>
+  <g transform="rotate(-4 512 512)">
+    <!-- the folder: one big rounded block -->
+    <rect x="96" y="120" width="832" height="768" rx="170" fill="url(#gBlue)" filter="url(#cardShadow)"/>
 
-    <!-- 放射线 -->
-    <g fill="#0F6CBD">
-      <use xlink:href="#rayS" transform="translate(846 300) rotate(30)"/>
-      <use xlink:href="#rayL" transform="translate(846 300) rotate(52)"/>
-      <use xlink:href="#rayM" transform="translate(846 300) rotate(74)"/>
-      <use xlink:href="#rayL" transform="translate(846 300) rotate(96)"/>
-      <use xlink:href="#rayL" transform="translate(846 300) rotate(118)"/>
-      <use xlink:href="#rayM" transform="translate(846 300) rotate(140)"/>
-    </g>
+    <!-- tab area: a white capsule holding the three coloured tabs -->
+    <rect x="132" y="200" width="676" height="112" rx="56" fill="#FFFFFF"/>
+    <rect x="166" y="228" width="178" height="56" rx="28" fill="#A78BFA"/>
+    <rect x="384" y="228" width="178" height="56" rx="28" fill="#3ED0C0"/>
+    <rect x="602" y="228" width="156" height="56" rx="28" fill="#7FC0F5"/>
 
-    <!-- 两颗小火花 -->
-    <circle cx="690" cy="212" r="9" fill="#0F6CBD"/>
-    <circle cx="990" cy="214" r="7" fill="#0F6CBD"/>
-
-    <!-- 品红 tab（从前板后面伸出） -->
-    <path d="M 420,420 V 328 A 44,44 0 0 1 464,284 H 560 A 44,44 0 0 1 604,328 V 420 Z"
-          fill="url(#gMagenta)"/>
-
-    <!-- 琥珀 tab（最右 = 离加号最近的那个） -->
-    <path d="M 584,420 V 306 A 44,44 0 0 1 628,262 H 724 A 44,44 0 0 1 768,306 V 420 Z"
-          fill="url(#gAmber)"/>
-
-    <!-- 浅蓝后板（带左上凸耳，比前板四周大 12px） -->
-    <path d="M 84,916 V 296 H 292 A 48,48 0 0 1 340,344 V 372 H 828 A 48,48 0 0 1 876,420
-             V 868 A 48,48 0 0 1 828,916 H 132 A 48,48 0 0 1 84,868 Z"
-          fill="url(#gBack)"/>
-
-    <!-- 文件夹前板：顶部近乎平直（像文件袋前板），底部大圆角 -->
-    <path d="M 120,372 H 800 A 64,64 0 0 1 864,436 V 820 A 84,84 0 0 1 780,904 H 180
-             A 84,84 0 0 1 96,820 V 396 A 24,24 0 0 1 120,372 Z"
-          fill="url(#gFront)"/>
-
-    <g clip-path="url(#clipFront)">
-      <!-- 左上柔光 -->
-      <rect x="96" y="372" width="768" height="532" fill="url(#gGlow)"/>
-      <!-- 文件袋封口深色带 -->
-      <rect x="96" y="828" width="768" height="76" fill="url(#gBottom)"/>
-    </g>
-
-    <!-- 顶缘阴影带（只压在彩色 tab 根部；凸耳是文件夹本体，不需要阴影） -->
-    <rect x="420" y="356" width="348" height="26" fill="url(#gEdgeShadow)"/>
-
-    <!-- 加号徽章阴影 -->
-    <circle cx="846" cy="309" r="74" fill="#052B4E" fill-opacity="0.20"/>
-
-    <!-- 加号徽章 -->
-    <circle cx="846" cy="300" r="72" fill="url(#gBadge)" stroke="#083F7A" stroke-width="2"/>
-
-    <!-- 白色圆角加号 -->
+    <!-- file area: two lines, left edge aligned with the first tab -->
     <g fill="#FFFFFF">
-      <rect x="813" y="287" width="66" height="26" rx="13"/>
-      <rect x="833" y="267" width="26" height="66" rx="13"/>
+      <rect x="166" y="392" width="430" height="26" rx="13"/>
+      <rect x="166" y="466" width="280" height="26" rx="13"/>
+    </g>
+
+    <!-- face: eyes lifted and shifted right, smile rising toward the plus -->
+    <g fill="#FFFFFF">
+      <circle cx="452" cy="666" r="34"/>
+      <circle cx="558" cy="648" r="34"/>
+    </g>
+    <path d="M424 742 Q510 812 590 726" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round"/>
+
+    <!-- plus: tilted right, breaking out of the block -->
+    <g transform="rotate(14 906 256)" filter="url(#plusShadow)">
+      <g stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" fill="none">
+        <line x1="846" y1="256" x2="966" y2="256"/>
+        <line x1="906" y1="196" x2="906" y2="316"/>
+      </g>
     </g>
   </g>
 </svg>

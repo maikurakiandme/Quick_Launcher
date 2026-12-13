@@ -179,18 +179,25 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
   - 产出 `QuickLauncher.Wpf/assets/icon-N.png` 和 `shots/icon/preview-*.png`（本地预览，已 git 忽略）
   - 依赖 ImageMagick（`magick`，自带 librsvg 渲染器）
 - **不要手改 app.ico**（二进制）——改 SVG 后重跑脚本
-- 图标语义（颜色与主题 token 同族）：
+- **设计语言**：Windows 11 / Fluent 2 风格的**扁平应用图标**——大圆角方块主体、
+  纯平面（无 3D、无拟物插画、无高光层）、元素用**胶囊 / 圆头线条**表达，
+  一处**极简小表情**提供人格。**不要**做成厚重的立体文件夹插画。
+- 图标语义：
 
-  | 部件 | 颜色 | 含义 |
-  |---|---|---|
-  | 后板 + 左上凸耳（浅蓝） | `#8FDCFB → #2A8FE0` | 文件夹本体 |
-  | 前板（主蓝） | `#42AAEE → #0B5CA5` | 文件夹主体 |
-  | 品红 / 琥珀 tab | `#FFA3C4→#CB2F73` / `#FFDC80→#DE7F08` | 多个标签页；最右那个离加号最近 = 刚新建的 |
-  | 加号徽章 | `#6CC8F8 → #0E63BA` | 新增一个标签 |
-  | 锥形放射线 + 涟漪弧 | `#0F6CBD` | 「刚被点了一下」的动势 |
+  | 部件 | 参数 | 颜色 | 含义 |
+  |---|---|---|---|
+  | 主体圆角方块（整体 -4° 微倾） | `x=96 y=120 w=832 h=768 rx=170` | 渐变 `#3A96EA → #1A63C7` | 文件夹 / 应用本体 |
+  | 白色胶囊（标签区） | `x=132 y=200 w=676 h=112 rx=56` | `#FFFFFF` | 已打开的标签页容器 |
+  | 三个彩色标签（同一水平线） | `rx=28 h=56` | `#A78BFA` / `#3ED0C0` / `#7FC0F5` | 多个标签页 |
+  | 两条文件线 | `rx=13 h=26`，左边缘 x=166 与首个标签对齐 | `#FFFFFF` | 文件列表 |
+  | 笑脸（两圆点 + 上扬笑弧） | 圆点 `r=34`，右下眼抬高、笑弧右上扬 | `#FFFFFF` | 人格：正在看向加号 |
+  | 加号（+14° 右倾，部分破框） | 线宽 34，长 120 | `#FFFFFF` | 新增一个标签 |
+  | 右上投影 | blur 16，offset (20,-18)，opacity .33 | `#0E2E52` | 让破框的白色加号在白底上仍可辨 |
 
-- 图标用了 SVG 里的 `xlink:href`（不是 SVG2 的 `href`）——librsvg 2.40 不认 `href`
-- 改完图标要跑一次 `dotnet build QuickLauncher.sln -c Release`（`ApplicationIcon` 变了，exe 图标才更新）
+- **破框加号必须配右上投影**——白加号伸出蓝底后没有边界，靠阴影托底
+- **阴影用 `feGaussianBlur + feOffset + feFlood + feComposite + feMerge` 手工链**，
+  不要用 `feDropShadow`（librsvg 2.40 支持不完整）
+- 改了图标要跑一次 `dotnet build QuickLauncher.sln -c Release`（`ApplicationIcon` 变了，exe 图标才更新）
 - 标题栏图标由 `MainWindow.LoadIcon()` 从 `BaseDirectory/app.ico` 运行时加载
 
 ## 改配置
