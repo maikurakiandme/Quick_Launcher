@@ -8,6 +8,9 @@ obj/
 # Runtime logs
 launcher.log
 
+# Local personal config (copy folders.example.json -> folders.json, then edit)
+folders.json
+
 # Icon development artifacts
 icon-candidates/
 app-preview.png

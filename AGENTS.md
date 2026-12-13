@@ -16,7 +16,9 @@
 
 ```
 Quick_Launcher/
-├── folders.json            # v3 配置：标签组列表 + 活动组（兼容 v2 单组格式）
+├── folders.json            # 本地个人配置（v3 schema）——已 git 忽略，不入库
+├── folders.example.json    # 配置模板（入库）：新克隆的起点，含占位路径
+├── LICENSE                 # MIT
 ├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删；已升级读 v3 schema）
 ├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
 ├── QuickLauncher.sln       # v2.0 解决方案
@@ -49,7 +51,11 @@ Quick_Launcher/
 
 ## 改配置
 
-**只改 [folders.json](folders.json)**——v3 格式（多组）：
+**改本地的 [folders.json](folders.json)**——v3 格式（多组）：
+
+> `folders.json` 是个人配置，**已 git 忽略**（不入库）；仓库里只保留模板 `folders.example.json`。
+> 新克隆后先 `copy folders.example.json folders.json` 再改成自己的路径。
+> 找不到 `folders.json` 时，程序会回退读 `folders.example.json`（C# 与 PS 行为一致）；此时点 Save 不会覆盖模板，而是写到同目录的 `folders.json`。
 
 ```json
 {
@@ -57,8 +63,8 @@ Quick_Launcher/
     {
       "name": "默认",
       "folders": [
-        "C:\\Users\\YourName\\Desktop",
-        "C:\\Users\\YourName\\Documents"
+        { "path": "C:\\Users\\YourName\\Desktop" },
+        { "path": "C:\\Users\\YourName\\Documents" }
       ]
     },
     {
@@ -74,6 +80,8 @@ Quick_Launcher/
 ```
 
 - **字段名必须小写**（`groups` / `activeGroup` / `name` / `folders`）—— WPF 用 `[JsonPropertyName]` 锁定；v1.0 PS 用 `Where-Object` 按小写名匹配
+- **v3 的 `folders` 是对象数组**（`{"path": "..."}`）—— 这是 WPF Save 写出的形状，C# Model `FolderItem` 只认对象；纯字符串数组只在 v2（顶层 `folders`）下合法
+- **v1.0 PS 必须同时接受两种形状**（`launcher.ps1` 里用 `$paths` 归一化）—— 否则 WPF 存过的 v3 文件 PS 读不了
 - **`activeGroup`**：当前活动的组名（v1.0 PS 启动时按这个名字找组；找不到 fallback 到第一组）
 - **向后兼容**：旧 v2 格式 `{ "folders": [...] }` 仍能读——WPF 自动包装为 "默认" 组；v1.0 PS 用 v2 fallback 分支
 - **路径不存在** → 跳过（控制台会显示 [MISS]）
@@ -86,7 +94,9 @@ Quick_Launcher/
 
 ## 工作约定
 
-- **改配置**：直接编辑 `folders.json`，不需要碰其他文件
+- **改配置**：直接编辑 `folders.json`（本地文件，git 忽略），不需要碰其他文件
+- **模板与个人配置分离**：`folders.example.json` 入库、`folders.json` 不入库；路径查找顺序 = BaseDirectory → 向上找 `folders.json` → 向上找 `folders.example.json`（C# `ResolveConfigPath` 与 PS 脚本一致）
+- **不要把个人路径提交进仓库**：`folders.json` 已在 `.gitignore`，别用 `git add -f`
 - **调试**：临时把 `run.bat` 里的 `pause` 保留，看输出；不调试时去掉
 - **日志**：`launcher.log` 自动生成在同目录，出了事看这个
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
@@ -118,6 +128,7 @@ Quick_Launcher/
 | 某个路径 [MISS] 跳过 | 路径不存在或拼错 | 检查 `folders.json` 里的拼写、盘符是否存在 |
 | 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
 | v1.0 PS 读 v3 时只跑一个组 | `activeGroup` 名字拼错 / 组里没 folders | 检查 `folders.json` 的 `activeGroup` 字段 |
+| 新克隆后启动，路径全是 `C:\Users\YourName\...` / 显示 0 个组 | 没有个人 `folders.json`，读的是模板 `folders.example.json` | `copy folders.example.json folders.json` 后改成自己的路径（模板占位路径不存在会被跳过） |
 
 ## System.Text.Json 已知陷阱（避免重复踩）
 

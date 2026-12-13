@@ -14,7 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\folders.json" Link="folders.json">
+    <None Include="..\folders.json" Link="folders.json" Condition="Exists('..\folders.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\folders.example.json" Link="folders.example.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="app.ico">

@@ -1,0 +1,13 @@
+{
+  "groups": [
+    {
+      "name": "默认",
+      "folders": [
+        { "path": "C:\\Users\\YourName\\Desktop" },
+        { "path": "C:\\Users\\YourName\\Documents" },
+        { "path": "C:\\Users\\YourName\\Downloads" }
+      ]
+    }
+  ],
+  "activeGroup": "默认"
+}

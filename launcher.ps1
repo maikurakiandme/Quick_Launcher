@@ -6,6 +6,10 @@
 $ErrorActionPreference = "Continue"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $configPath = Join-Path $scriptDir "folders.json"
+# Fresh clone has no folders.json -> fall back to the shipped sample (1:1 with MainViewModel.ResolveConfigPath)
+if (-not (Test-Path $configPath)) {
+    $configPath = Join-Path $scriptDir "folders.example.json"
+}
 $logPath = Join-Path $scriptDir "launcher.log"
 
 "=== Quick Launcher (SendKeys) at $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" | Out-File $logPath -Encoding UTF8
@@ -121,13 +125,30 @@ if (-not $folders -or $folders.Count -eq 0) {
     return
 }
 
+# Normalize folder entries to plain path strings.
+# v3 (written by the WPF app) stores objects: { "path": "C:\\..." }
+# v2 / hand-written files store plain strings: "C:\\..."
+# Keep in sync with MainViewModel (C#) - both must accept both shapes.
+$paths = @(
+    $folders | ForEach-Object {
+        if ($_ -is [string]) { $_ }
+        elseif ($_ -and ($_.PSObject.Properties.Name -contains 'path')) { $_.path }
+        else { $null }
+    } | Where-Object { $_ -and $_.Trim().Length -gt 0 }
+)
+
+if ($paths.Count -eq 0) {
+    Log "[WARN] No folder paths found in config"
+    return
+}
+
 Log "Folders to open as Tabs:"
-foreach ($f in $folders) {
-    $exists = Test-Path $f
+foreach ($f in $paths) {
+    $exists = Test-Path -LiteralPath $f
     if ($exists) { Log "  [OK]   $f" } else { Log "  [MISS] $f" }
 }
 
-$validFolders = @($folders | Where-Object { Test-Path $_ })
+$validFolders = @($paths | Where-Object { Test-Path -LiteralPath $_ })
 if ($validFolders.Count -eq 0) {
     Log "[ERROR] No valid folders to open"
     return

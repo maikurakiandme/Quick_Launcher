@@ -21,7 +21,11 @@
 
 ### 方式一（推荐）：WPF 图形界面
 
-1. 克隆仓库后先编辑根目录的 `folders.json`，把路径换成你自己的（见下方「配置」）
+1. 克隆仓库后先准备自己的配置（见下方「配置」）：
+   ```bash
+   copy folders.example.json folders.json   # Windows CMD；PowerShell 用 Copy-Item
+   ```
+   然后把 `folders.json` 里的占位路径改成你自己的
 2. 编译：
 
    ```bash
@@ -45,19 +49,29 @@
 
 ## 配置
 
+仓库里有两个文件：
+
+| 文件 | 是否入库 | 说明 |
+|---|---|---|
+| `folders.example.json` | ✅ 入库 | 模板，含占位路径，新克隆的起点 |
+| `folders.json` | ❌ git 忽略 | **你自己的**配置，路径填这里 |
+
+新克隆后先 `copy folders.example.json folders.json` 再改路径。找不到 `folders.json` 时程序会回退读模板（路径不存在会被跳过），不会报错。
+
 `folders.json`——v3 格式（多组）：
 
 ```json
 {
   "groups": [
-    { "name": "默认", "folders": ["C:\\path1", "C:\\path2"] },
-    { "name": "工作", "folders": ["D:\\Work", "D:\\Project"] }
+    { "name": "默认", "folders": [{ "path": "C:\\path1" }, { "path": "C:\\path2" }] },
+    { "name": "工作", "folders": [{ "path": "D:\\Work" }, { "path": "D:\\Project" }] }
   ],
   "activeGroup": "默认"
 }
 ```
 
 - `activeGroup` 是当前活动组的名字（v1.0 PS 启动时按这个名字找）
+- **v3 里 `folders` 是对象数组**（`{"path": "..."}`，WPF Save 写出的就是这个格式）；v2 的纯字符串数组也能读
 - 字段名必须小写（`groups` / `activeGroup` / `name` / `folders`）—— 改后会导致读不到
 - **兼容 v2 旧格式** `{ "folders": [...] }` —— WPF 启动时自动包装为 "默认" 组
 - **路径不存在会被跳过**（控制台显示 `[MISS]`）

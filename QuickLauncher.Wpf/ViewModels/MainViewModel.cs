@@ -27,14 +27,26 @@ public sealed class MainViewModel : ObservableObject
         var local = Path.Combine(AppContext.BaseDirectory, "folders.json");
         if (File.Exists(local)) return local;
 
+        // Walk up from the exe folder looking for the user's own config first,
+        // then for the shipped sample (fresh clone has no folders.json).
+        return FindUpward("folders.json")
+            ?? FindUpward(ExampleFileName)
+            ?? local;
+    }
+
+    /// <summary>Shipped sample config — never written to (see <see cref="Save"/>).</summary>
+    private const string ExampleFileName = "folders.example.json";
+
+    private static string? FindUpward(string fileName)
+    {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null)
         {
-            var candidate = Path.Combine(dir.FullName, "folders.json");
+            var candidate = Path.Combine(dir.FullName, fileName);
             if (File.Exists(candidate)) return candidate;
             dir = dir.Parent;
         }
-        return local;
+        return null;
     }
 
     private static readonly JsonSerializerOptions JsonReadOpts = new()
@@ -217,13 +229,26 @@ public sealed class MainViewModel : ObservableObject
                 ActiveGroup = ActiveGroup?.Name ?? ""
             };
             var json = JsonSerializer.Serialize(cfg, JsonWriteOpts);
-            File.WriteAllText(ConfigPath, json);
+            File.WriteAllText(SaveTargetPath(), json);
             Status = $"Saved at {DateTime.Now:HH:mm:ss}.";
         }
         catch (Exception ex)
         {
             Status = $"Save failed: {ex.Message}";
         }
+    }
+
+    /// <summary>
+    /// Never overwrite the shipped sample: when the config currently points at
+    /// folders.example.json, save to a sibling folders.json instead.
+    /// </summary>
+    private static string SaveTargetPath()
+    {
+        if (!Path.GetFileName(ConfigPath).Equals(ExampleFileName, StringComparison.OrdinalIgnoreCase))
+            return ConfigPath;
+
+        var sibling = Path.Combine(Path.GetDirectoryName(ConfigPath) ?? AppContext.BaseDirectory, "folders.json");
+        return sibling;
     }
 
     private void AddFolder()
