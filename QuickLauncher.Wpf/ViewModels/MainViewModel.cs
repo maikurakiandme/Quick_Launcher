@@ -144,7 +144,10 @@ public sealed class MainViewModel : ObservableObject
     private string LogFilePath => Path.Combine(
         Path.GetDirectoryName(_configPath) ?? AppContext.BaseDirectory, "quicklauncher.log");
 
-    public MainViewModel(string? configPath = null)
+    /// <summary>Parameterless constructor - required by the XAML loader.</summary>
+    public MainViewModel() : this(null) { }
+
+    public MainViewModel(string? configPath)
     {
         _configPath = configPath ?? ResolveConfigPath(AppContext.BaseDirectory);
         _groupChangedHandler = (_, _) => Status = "Group modified (remember to Save).";
