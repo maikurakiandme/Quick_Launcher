@@ -63,16 +63,12 @@ public sealed class SettingsViewModel : ObservableObject
 
         CheckUpdateCommand = new RelayCommand(async _ => await CheckUpdateAsync(), _ => !IsUpdating);
         OpenReleasesCommand = new RelayCommand(_ => OpenReleases());
-        OpenConfigFolderCommand = new RelayCommand(_ => OpenConfigFolder());
     }
 
     public IReadOnlyList<ThemeOption> ThemeOptions { get; }
 
     /// <summary>当前版本号，例如 v1.1.0。</summary>
     public string VersionText => AppVersion.Text;
-
-    /// <summary>配置文件位置。</summary>
-    public string ConfigPathText => ConfigLocator.ResolveConfigPath(AppContext.BaseDirectory);
 
     /// <summary>主题选择（切换后立即生效并保存）。</summary>
     public ThemeOption ThemeOption
@@ -142,7 +138,6 @@ public sealed class SettingsViewModel : ObservableObject
 
     public RelayCommand CheckUpdateCommand { get; }
     public RelayCommand OpenReleasesCommand { get; }
-    public RelayCommand OpenConfigFolderCommand { get; }
 
     private static void SaveSettings()
     {
@@ -168,24 +163,6 @@ public sealed class SettingsViewModel : ObservableObject
         catch
         {
             // 打不开浏览器就算了。
-        }
-    }
-
-    private void OpenConfigFolder()
-    {
-        try
-        {
-            var path = ConfigPathText;
-            var dir = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(dir)) return;
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
-            {
-                UseShellExecute = true,
-            });
-        }
-        catch
-        {
-            // 忽略。
         }
     }
 

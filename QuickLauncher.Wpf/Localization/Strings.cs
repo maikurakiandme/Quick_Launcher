@@ -15,9 +15,6 @@ public static class Strings
     /// <summary>产品名：固定叫 Quick Launcher，不翻译。</summary>
     public const string AppTitle = "Quick Launcher";
 
-    /// <summary>主窗口副标题。</summary>
-    public const string HeaderSubtitle = "把多个文件夹一次开成资源管理器的标签页";
-
     /// <summary>内置默认分组的名字（这个分组不允许重命名）。</summary>
     public const string DefaultGroupName = "默认";
 
@@ -104,16 +101,11 @@ public static class Strings
     public const string LabelAutoLaunch = "启动时自动打开上次分组";
     public const string LabelAutoCheckUpdate = "启动时自动检查更新";
 
-    public const string SectionFiles = "文件";
-    public const string LabelConfigPath = "配置文件位置";
-    public const string BtnOpenFolder = "打开所在文件夹";
-
     public const string SectionAbout = "关于";
     public const string LabelVersion = "当前版本";
     public const string BtnCheckUpdate = "检查更新";
     public const string BtnReleases = "打开发布页";
     public const string BtnClose = "关闭";
-    public const string SettingsFooterHint = "设置保存在程序目录的 settings.json";
 
     // ===== 更新 =====
     public const string UpdateIdle = "点击「检查更新」查看是否有新版本。";

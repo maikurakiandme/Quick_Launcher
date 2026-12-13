@@ -298,6 +298,12 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **日志**：PS 入口写 `launcher.log`，WPF 入口写 `quicklauncher.log`，都在配置文件旁边
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
 - **界面改动**：先读上面的「Fluent 设计规范」，改完跑一次截图自检（`tools/screenshot.ps1`）
+- **主窗口布局约定**：没有页头标题区，也没有底部固定状态栏——
+  顶部直接是「分组」工具行，底部命令栏右侧最末端是设置齿轮。
+  状态反馈走**列表卡片左下角的浮动提示条**（`MainViewModel.ShowStatus`，
+  4 秒自动消失；错误类用 `sticky: true` 常驻）。加载完成这类"日常状态"
+  不弹提示（`Status` 只赋值、不调 `ShowStatus`），别再加回固定状态栏。
+- **设置面板**：只保留「外观 / 启动 / 关于」三块，不暴露配置文件路径
 - **更新链路改动**：先读「安装包与更新」；改完必须跑 `IncrementalUpdateTests` 与 `UpdateHelperTests`
   （助手脚本是真跑 PowerShell 的，不是假测）
 

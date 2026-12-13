@@ -79,11 +79,12 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
   its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
 - **启动** (Launch) - opens every folder of the current group as Explorer tabs
-- **设置** (Settings, gear icon in the top right):
+- **设置** (Settings, gear icon in the bottom right):
   - Appearance: follow the system / light / dark
   - Startup: launch the last group on startup, check for updates on startup
-  - Files: where the config lives, open its folder
   - About: version, check for updates, open the releases page
+- **Status toasts** - save / add / launch feedback shows up as a floating toast in
+  the bottom left of the list and fades away after a few seconds
 
 ## Updates
 
@@ -194,8 +195,8 @@ See [SECURITY.md](SECURITY.md) for the full picture.
 | Tabs open in the wrong Explorer window | Close other Explorer windows first, or click the target window before `Ctrl+T` |
 | `\` shows up as `、` | Switch to an English IME and try again |
 | One folder did not open | Check the path; missing ones are skipped and logged as `[MISS]` |
-| Status bar says "读取失败" | The config is not valid JSON - open it and fix the syntax |
-| Which file is actually used? | The full path is shown at the bottom of the window |
+| A toast says "读取失败" | The config is not valid JSON - open it and fix the syntax |
+| Which file is actually used? | By default `folders.json` next to the exe - see AGENTS.md |
 | Nothing happens at all | Look for `[ERROR]` lines in `quicklauncher.log` / `launcher.log` |
 | Update check fails | No network or GitHub rate limit - download manually from the releases page |
 

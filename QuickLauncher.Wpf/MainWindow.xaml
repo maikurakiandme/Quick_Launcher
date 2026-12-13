@@ -20,35 +20,12 @@
     <Grid Margin="24,20,24,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- ===== 页头 ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock Text="{x:Static loc:Strings.AppTitle}" Style="{StaticResource FluentDisplayText}" />
-                <TextBlock Text="{x:Static loc:Strings.HeaderSubtitle}" Style="{StaticResource FluentCaptionText}"
-                           Margin="0,2,0,0" />
-            </StackPanel>
-            <Button Grid.Column="1" Style="{StaticResource FluentIconButton}"
-                    Click="OnSettingsClick"
-                    ToolTip="{x:Static loc:Strings.TipSettings}"
-                    AutomationProperties.AutomationId="SettingsButton"
-                    AutomationProperties.Name="{x:Static loc:Strings.BtnSettings}"
-                    VerticalAlignment="Center">
-                <TextBlock Text="&#xE713;" Style="{StaticResource FluentIconLarge}" />
-            </Button>
-        </Grid>
-
         <!-- ===== 分组 ===== -->
-        <Grid Grid.Row="1" Margin="0,0,0,12">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="240" />
@@ -107,7 +84,7 @@
         </Grid>
 
         <!-- ===== 文件夹列表 ===== -->
-        <Border Grid.Row="2" Style="{StaticResource FluentCard}" Padding="0" ClipToBounds="True" SnapsToDevicePixels="True">
+        <Border Grid.Row="1" Style="{StaticResource FluentCard}" Padding="0" ClipToBounds="True" SnapsToDevicePixels="True">
             <Grid>
                 <DataGrid x:Name="Grid"
                           ItemsSource="{Binding Folders}"
@@ -144,17 +121,28 @@
                                    HorizontalAlignment="Center" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
+
+                <!-- 状态提示条：只在有反馈时出现，几秒后自动消失（错误类会一直留着） -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                        Margin="16" Padding="12,8" CornerRadius="4"
+                        Background="{DynamicResource ApplicationBackgroundSecondaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                        BorderThickness="1"
+                        Visibility="{Binding StatusVisible}">
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource FluentBodyText}" />
+                </Border>
             </Grid>
         </Border>
 
         <!-- ===== 命令栏 ===== -->
-        <Grid Grid.Row="3" Margin="0,16,0,0">
+        <Grid Grid.Row="2" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource FluentStandardButton}"
+                        AutomationProperties.AutomationId="AddFolderButton"
                         Command="{Binding AddCommand}"
                         ToolTip="{x:Static loc:Strings.TipAddFolder}"
                         Margin="0,0,8,0">
@@ -164,6 +152,7 @@
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource FluentStandardButton}"
+                        AutomationProperties.AutomationId="RemoveFolderButton"
                         Command="{Binding RemoveCommand}"
                         CommandParameter="{Binding SelectedFolder}"
                         ToolTip="{x:Static loc:Strings.TipRemoveFolder}"
@@ -204,6 +193,7 @@
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource FluentStandardButton}"
+                        AutomationProperties.AutomationId="SaveButton"
                         Command="{Binding SaveCommand}"
                         ToolTip="{x:Static loc:Strings.TipSave}"
                         Margin="0,0,8,0" MinWidth="76">
@@ -221,19 +211,18 @@
                         <TextBlock Text="{x:Static loc:Strings.BtnLaunch}" />
                     </StackPanel>
                 </Button>
+                <!-- 设置：应用级操作，放在命令栏最右，与「启动」留出间距 -->
+                <Button Style="{StaticResource FluentIconButton}"
+                        Click="OnSettingsClick"
+                        ToolTip="{x:Static loc:Strings.TipSettings}"
+                        AutomationProperties.AutomationId="SettingsButton"
+                        AutomationProperties.Name="{x:Static loc:Strings.BtnSettings}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="&#xE713;" Style="{StaticResource FluentIconLarge}" />
+                </Button>
             </StackPanel>
         </Grid>
 
-        <!-- ===== 状态栏 ===== -->
-        <Grid Grid.Row="4" Margin="0,12,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding Status}" Style="{StaticResource FluentBodyText}"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding VersionText}" Style="{StaticResource FluentCaptionText}"
-                       VerticalAlignment="Center" Margin="16,0,0,0" />
-        </Grid>
     </Grid>
 </Window>
