@@ -1,7 +1,9 @@
 param(
   # Keep the port free; 0 = pick one automatically
   [int]$Port = 0,
-  [switch]$KeepWorkDir
+  [switch]$KeepWorkDir,
+  # Self-contained (like the real MSI install) - exercises the runtime-identity check
+  [switch]$SelfContained
 )
 # Offline end-to-end test of the in-app update.
 #
@@ -29,11 +31,11 @@ function Say($msg) { Write-Host ("[local-update] " + $msg) }
 try {
     # ---------------------------------------------------------------- publish
     Say "publishing old version (1.0.0) -> installed"
-    & dotnet publish (Join-Path $root "QuickLauncher.Wpf\QuickLauncher.Wpf.csproj") -c Release -r win-x64 --self-contained false -p:Version=1.0.0 -o $installDir --nologo -v q | Out-Null
+    & dotnet publish (Join-Path $root "QuickLauncher.Wpf\QuickLauncher.Wpf.csproj") -c Release -r win-x64 --self-contained $(if ($SelfContained) { "true" } else { "false" }) -p:Version=1.0.0 -o $installDir --nologo -v q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "publish old failed" }
 
     Say "publishing new version (1.0.1) -> payload"
-    & dotnet publish (Join-Path $root "QuickLauncher.Wpf\QuickLauncher.Wpf.csproj") -c Release -r win-x64 --self-contained false -p:Version=1.0.1 -o $newDir --nologo -v q | Out-Null
+    & dotnet publish (Join-Path $root "QuickLauncher.Wpf\QuickLauncher.Wpf.csproj") -c Release -r win-x64 --self-contained $(if ($SelfContained) { "true" } else { "false" }) -p:Version=1.0.1 -o $newDir --nologo -v q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "publish new failed" }
 
     # --------------------------------------------------- manifest + payload zip
