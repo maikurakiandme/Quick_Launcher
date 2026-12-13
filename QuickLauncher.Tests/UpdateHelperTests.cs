@@ -118,12 +118,38 @@ public sealed class UpdateHelperTests : IDisposable
         UpdateHelper.Schedule(plan, 0, resultPath, out _);
 
         var targetFile = Path.Combine(target, "app.dll");
+
+        // 等结果文件，而不是等目标文件内容：
+        // 生产代码是先替换文件、最后才写结果文件（WriteResult 在 ApplyPatch 末尾），
+        // 所以“目标文件已经变了”不等于“助手已经做完”。等结果文件才是真正的完成信号。
+        // 另外，替换过程中 dst 会短暂不存在（Move(dst,old) 到 Move(staged,dst) 之间），
+        // 读它必须包 try/catch。
+        string? result = null;
         var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (DateTime.UtcNow < deadline && File.ReadAllText(targetFile) != "new content")
+        while (DateTime.UtcNow < deadline)
+        {
+            if (File.Exists(resultPath))
+            {
+                try
+                {
+                    var text = File.ReadAllText(resultPath).Trim();
+                    if (text == "ok" || text.StartsWith("failed", StringComparison.Ordinal))
+                    {
+                        result = text;
+                        break;
+                    }
+                }
+                catch (IOException)
+                {
+                    // 正在写，等一下
+                }
+            }
             Thread.Sleep(200);
+        }
 
         Assert.Equal("new content", File.ReadAllText(targetFile));
-        Assert.Equal("ok", File.ReadAllText(resultPath).Trim());
+        Assert.NotNull(result);
+        Assert.Equal("ok", result);
     }
 
     [Fact]
