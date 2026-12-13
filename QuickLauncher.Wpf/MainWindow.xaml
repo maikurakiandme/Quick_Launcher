@@ -49,6 +49,18 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
+            <!-- 设置齿轮：紧挨分组下拉框右侧（应用级操作，不跟主操作按钮挤在底部） -->
+            <Button Grid.Column="2"
+                    Style="{StaticResource FluentIconButton}"
+                    Click="OnSettingsClick"
+                    ToolTip="{x:Static loc:Strings.TipSettings}"
+                    AutomationProperties.AutomationId="SettingsButton"
+                    AutomationProperties.Name="{x:Static loc:Strings.BtnSettings}"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Margin="12,0,0,0">
+                <TextBlock Text="&#xE713;" Style="{StaticResource FluentIconLarge}" />
+            </Button>
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource FluentStandardButton}"
                         AutomationProperties.AutomationId="AddGroupButton"
@@ -210,16 +222,6 @@
                         <TextBlock Text="&#xE768;" Style="{StaticResource FluentIcon}" Margin="0,0,6,0" />
                         <TextBlock Text="{x:Static loc:Strings.BtnLaunch}" />
                     </StackPanel>
-                </Button>
-                <!-- 设置：应用级操作，放在命令栏最右，与「启动」留出间距 -->
-                <Button Style="{StaticResource FluentIconButton}"
-                        Click="OnSettingsClick"
-                        ToolTip="{x:Static loc:Strings.TipSettings}"
-                        AutomationProperties.AutomationId="SettingsButton"
-                        AutomationProperties.Name="{x:Static loc:Strings.BtnSettings}"
-                        Margin="12,0,0,0"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="&#xE713;" Style="{StaticResource FluentIconLarge}" />
                 </Button>
             </StackPanel>
         </Grid>

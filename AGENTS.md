@@ -302,7 +302,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
 - **界面改动**：先读上面的「Fluent 设计规范」，改完跑一次截图自检（`tools/screenshot.ps1`）
 - **主窗口布局约定**：没有页头标题区，也没有底部固定状态栏——
-  顶部直接是「分组」工具行，底部命令栏右侧最末端是设置齿轮。
+  顶部直接是「分组」工具行，底部只有命令栏（添加/移除/上移/下移 + 停止/保存/启动）。
+  **设置齿轮放在顶部工具行，紧挨「分组」下拉框右侧**（不跟主操作按钮挤在底部命令栏里），
+  `AutomationId` 仍是 `SettingsButton`（截图脚本和更新端到端脚本靠它定位）。
   状态反馈走**列表卡片左下角的浮动提示条**（`MainViewModel.ShowStatus`，
   4 秒自动消失；错误类用 `sticky: true` 常驻）。加载完成这类"日常状态"
   不弹提示（`Status` 只赋值、不调 `ShowStatus`），别再加回固定状态栏。
@@ -344,6 +346,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **覆盖运行中的 exe/dll 靠“改名让位”**：复制成 `.qlnew` → 旧文件改名成 `.qlold` → 新文件改名到位 → 成功后删 `.qlold`。Windows 允许给已加载的镜像改名（加载器用 `FILE_SHARE_DELETE` 打开的），但**不给 DELETE 权限** → `.qlold` 在助手进程里删不掉，要由**下次启动的应用**删（`UpdateRunner.CleanupLeftovers`）
 - **app 代码必须独立成文件**（安装版用目录布局，不是单文件）——单文件发布把 app dll 塞进 bundle，就只能整包更新（63MB/次）
 - **不要用 `RemoveFile Name="*"` 清理安装目录**——那会把用户的 folders.json 一起删掉
+- **链接按钮（`FluentLinkButton`）的文字必须垂直居中**：它的模板里 `ContentPresenter`
+  不写 `VerticalAlignment` 的话，文字会贴着控件顶部——同行并排放标准按钮时基线就错位了
+  （WPF 的 `Button` 默认 `VerticalContentAlignment=Center`，`ContentPresenter` 不继承）
 - **ComboBox 的 ItemTemplate 里必须显式写 `Foreground`**——ComboBox 关闭状态下展示的内容**不会**继承 ComboBox 的 Foreground（深色主题下会变黑字）
 - **8 位颜色是 `#AARRGGBB`**（透明度在最前）——写反了会得到荧光黄绿色
 - **界面文案一律从 `Strings` 取**（XAML 用 `{x:Static loc:Strings.XXX}`）——不要在 XAML 里硬编码中文

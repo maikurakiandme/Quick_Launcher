@@ -101,8 +101,9 @@
                                 <Run Text="{x:Static loc:Strings.LabelVersion}" />
                                 <Run Text="{Binding VersionText, Mode=OneWay}" FontWeight="SemiBold" />
                             </TextBlock>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{x:Static loc:Strings.BtnReleases}" Style="{StaticResource FluentLinkButton}"
+                                        VerticalAlignment="Center"
                                         Command="{Binding OpenReleasesCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource FluentStandardButton}"
                                         AutomationProperties.AutomationId="CheckUpdateButton"
