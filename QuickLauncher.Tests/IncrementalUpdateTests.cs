@@ -45,7 +45,7 @@ public sealed class IncrementalUpdateTests : IDisposable
     }
 
     /// <summary>造一个假的「新版 payload 目录」。</summary>
-    private string MakePayloadDir(string dllContent, string runtimeVersion)
+    private string MakePayloadDir(string dllContent, string runtimeVersion, string version = "1.3.0")
     {
         var dir = Path.Combine(_dir, "payload");
         Directory.CreateDirectory(dir);
@@ -59,7 +59,7 @@ public sealed class IncrementalUpdateTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "folders.example.json"), "{}");
         File.WriteAllText(Path.Combine(dir, "coreclr.dll"), runtimeVersion);
 
-        var manifest = AppManifest.Build(dir, "1.3.0");
+        var manifest = AppManifest.Build(dir, version);
         manifest.Save(Path.Combine(dir, AppManifest.FileName));
         return dir;
     }
@@ -96,17 +96,42 @@ public sealed class IncrementalUpdateTests : IDisposable
         var plan = AppUpdateService.BuildPlan(payload, install, manifest);
 
         Assert.NotNull(plan);
-        // 只有 dll 变了
-        Assert.Equal(new[] { AppManifest.AppBaseName + ".dll" }, plan!.Files);
+        // 只有 dll 变了（外加清单本身）
+        Assert.Contains(AppManifest.AppBaseName + ".dll", plan!.Files);
+        Assert.DoesNotContain(AppManifest.AppBaseName + ".exe", plan.Files);
+        Assert.Contains(AppManifest.FileName, plan.Files);
         Assert.False(plan.IsEmpty);
         Assert.Equal("1.3.0", plan.Version);
+    }
+
+    [Fact]
+    public void The_local_manifest_is_refreshed_so_the_next_check_sees_the_new_state()
+    {
+        var install = MakeInstallDir("dll-v1", "10.0.1");
+        var payload = MakePayloadDir("dll-v2", "10.0.1");
+
+        var manifest = AppManifest.Load(Path.Combine(payload, AppManifest.FileName))!;
+        var plan = AppUpdateService.BuildPlan(payload, install, manifest);
+
+        Assert.NotNull(plan);
+        Assert.Contains(AppManifest.FileName, plan!.Files);
+
+        // 模拟覆盖：把新清单放过去
+        File.Copy(Path.Combine(payload, AppManifest.FileName),
+                  Path.Combine(install, AppManifest.FileName), overwrite: true);
+
+        // 再算一次 → 没有文件需要换了
+        var again = AppUpdateService.BuildPlan(payload, install, manifest);
+        Assert.NotNull(again);
+        Assert.True(again!.IsEmpty);
     }
 
     [Fact]
     public void Identical_payload_needs_no_replacement()
     {
         var install = MakeInstallDir("dll-v1", "10.0.1");
-        var payload = MakePayloadDir("dll-v1", "10.0.1");
+        // 同样的内容 + 同样的版本 → 连清单都不用换
+        var payload = MakePayloadDir("dll-v1", "10.0.1", version: "1.2.0");
 
         var manifest = AppManifest.Load(Path.Combine(payload, AppManifest.FileName))!;
         var plan = AppUpdateService.BuildPlan(payload, install, manifest);

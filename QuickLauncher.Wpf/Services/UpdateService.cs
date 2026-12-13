@@ -131,6 +131,10 @@ public sealed class UpdateService
 
     /// <summary>
     /// 下载附件到指定文件，支持断点续传（已存在的部分文件会被续传，而不是重下）。
+    ///
+    /// 边界：本地 .part 刚好等于文件全长时，服务器会返回 416
+    /// （Requested Range Not Satisfiable）——这说明上一轮其实已经下完了，
+    /// 只是没来得及改名。这时从头重下一遍，不能直接报错。
     /// </summary>
     public async Task<string> DownloadAsync(
         ReleaseAsset asset,
@@ -143,36 +147,57 @@ public sealed class UpdateService
 
         long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
-        if (existing > 0)
-            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existing, null);
-
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        // 服务端不支持续传时，从头写。
-        var append = existing > 0 && response.StatusCode == System.Net.HttpStatusCode.PartialContent;
-        if (!append) existing = 0;
-
-        var total = response.Content.Headers.ContentLength.GetValueOrDefault() + (append ? existing : 0);
-        var mode = append ? FileMode.Append : FileMode.Create;
-
-        await using var fs = new FileStream(partPath, mode, FileAccess.Write, FileShare.Read, 128 * 1024, useAsync: true);
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-
-        var buffer = new byte[128 * 1024];
-        long received = existing;
-        int read;
-        while ((read = await stream.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        HttpResponseMessage response;
+        using (var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl))
         {
-            await fs.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            received += read;
-            var percent = total > 0 ? (int)Math.Min(100, received * 100 / total) : -1;
-            progress?.Report(new DownloadProgress(received, total, percent));
-        }
+            if (existing > 0)
+                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existing, null);
 
-        File.Move(partPath, destination, overwrite: true);
-        return destination;
+            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                // 416：本地已经比服务器上的文件还大 → 放弃续传，从头来
+                response.Dispose();
+                existing = 0;
+                response = await _http.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+            }
+        }
+        using (response)
+        {
+            response.EnsureSuccessStatusCode();
+
+            // 服务端不支持续传时，从头写。
+            var append = existing > 0 && response.StatusCode == System.Net.HttpStatusCode.PartialContent;
+            if (!append) existing = 0;
+
+            var total = response.Content.Headers.ContentLength.GetValueOrDefault() + (append ? existing : 0);
+            var mode = append ? FileMode.Append : FileMode.Create;
+
+            long received = existing;
+            {
+                // 注意：写完必须先关掉文件流再改名。
+                // Windows 上改名需要对文件有 DELETE 权限，
+                // 而打开时的 FileShare.Read 不包含 FileShare.Delete →
+                // 文件还开着就 File.Move 会抛“另一个进程正在使用此文件”。
+                await using var fs = new FileStream(partPath, mode, FileAccess.Write, FileShare.Read, 128 * 1024, useAsync: true);
+                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+
+                var buffer = new byte[128 * 1024];
+                int read;
+                while ((read = await stream.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+                {
+                    await fs.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    received += read;
+                    var percent = total > 0 ? (int)Math.Min(100, received * 100 / total) : -1;
+                    progress?.Report(new DownloadProgress(received, total, percent));
+                }
+            }
+
+            File.Move(partPath, destination, overwrite: true);
+            return destination;
+        }
     }
 
     /// <summary>计算文件的 SHA256（小写十六进制）。</summary>

@@ -1,4 +1,8 @@
 using System;
+using System.IO;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 using QuickLauncher.Wpf.Services;
 using Xunit;
 
@@ -122,5 +126,59 @@ public sealed class UpdateServiceTests
         var release = UpdateService.ParseRelease(json);
 
         Assert.Null(UpdateService.FindInstaller(release));
+    }
+
+    /// <summary>
+    /// 断点续传遇到 416（本地 .part 已经下完）不能直接报错——
+    /// 否则用户会卡在“更新失败”永远好不了。
+    /// </summary>
+    [Fact]
+    public async Task A_stale_partial_file_falls_back_to_a_full_download()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ql-dl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var payload = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+            var handler = new RangeRejectingHandler(payload);
+            var service = new UpdateService(new HttpClient(handler));
+
+            var destination = Path.Combine(dir, "file.bin");
+            // 模拟“上一轮已经下完但没改名”：.part 长度等于文件全长
+            File.WriteAllBytes(destination + ".part", payload);
+
+            var asset = new ReleaseAsset("file.bin", "https://example.com/file.bin", payload.Length, null);
+            await service.DownloadAsync(asset, destination);
+
+            Assert.Equal(payload, File.ReadAllBytes(destination));
+            Assert.False(File.Exists(destination + ".part"));
+            Assert.Equal(2, handler.Calls);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    /// <summary>带 Range 请求就回 416 的假服务器。</summary>
+    private sealed class RangeRejectingHandler : HttpMessageHandler
+    {
+        private readonly byte[] _payload;
+
+        public RangeRejectingHandler(byte[] payload) => _payload = payload;
+
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            if (request.Headers.Range != null)
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable));
+
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(_payload),
+            });
+        }
     }
 }

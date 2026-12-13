@@ -124,6 +124,7 @@
                                 <Button Content="{x:Static loc:Strings.BtnReleases}" Style="{StaticResource FluentLinkButton}"
                                         Command="{Binding OpenReleasesCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource FluentStandardButton}"
+                                        AutomationProperties.AutomationId="CheckUpdateButton"
                                         Command="{Binding CheckUpdateCommand}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE895;" Style="{StaticResource FluentIcon}" Margin="0,0,6,0" />

@@ -35,6 +35,7 @@
                     Style="{StaticResource FluentStandardButton}"
                     IsCancel="True" MinWidth="88" Margin="0,0,8,0" />
             <Button x:Name="ConfirmButton"
+                    AutomationProperties.AutomationId="ConfirmButton"
                     Content="{x:Static loc:Strings.DlgDeleteConfirm}"
                     Style="{StaticResource FluentAccentButton}"
                     IsDefault="True" MinWidth="88" Click="OnConfirmClick" />

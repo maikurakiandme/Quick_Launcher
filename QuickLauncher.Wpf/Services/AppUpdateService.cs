@@ -146,6 +146,22 @@ public static class AppUpdateService
             }
         }
 
+        // 清单本身也要一起换：不然本地清单永远是旧的，
+        // 下次更新会反复认为同一个文件“变了”。
+        var manifestName = AppManifest.FileName;
+        var newManifest = Path.Combine(sourceDir, manifestName);
+        var oldManifest = Path.Combine(installDir, manifestName);
+        if (File.Exists(newManifest)
+            && (!File.Exists(oldManifest)
+                || !string.Equals(
+                    UpdateService.ComputeSha256(newManifest),
+                    UpdateService.ComputeSha256(oldManifest),
+                    StringComparison.OrdinalIgnoreCase)))
+        {
+            toCopy.Add(manifestName);
+            total += new FileInfo(newManifest).Length;
+        }
+
         return new AppUpdatePlan
         {
             SourceDir = sourceDir,
