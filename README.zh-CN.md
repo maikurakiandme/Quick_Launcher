@@ -6,7 +6,12 @@
 
 ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
-<!-- 截图：主界面 + 一个开了多个标签的资源管理器窗口 -->
+<!-- 截图
+把图片放到 docs/ 目录（见 docs/README.md），然后取消下面几行的注释。
+
+![Quick Launcher](docs/screenshot.png)
+![多标签效果](docs/screenshot-tabs.png)
+-->
 
 ## 特性
 

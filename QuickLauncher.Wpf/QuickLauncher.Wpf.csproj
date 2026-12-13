@@ -14,7 +14,7 @@
 
     <!-- Project metadata: shows up in Windows file properties and lets GitHub
          link the source of a published build back to this repository. -->
-    <Version>3.1.0</Version>
+    <Version>1.0.0</Version>
     <Product>Quick Launcher</Product>
     <Description>Open several folders as tabs in one Windows Explorer window.</Description>
     <Authors>maikurakiandme</Authors>

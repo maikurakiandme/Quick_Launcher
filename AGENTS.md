@@ -7,9 +7,8 @@
 - **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
 - **用户**：自己用
 - **形态**：
-  - **v3.0 WPF 入口**（推荐）：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，多标签组管理（增/删/重命名/切换），点 Launch 启动
-  - **v2.0 WPF**（旧 UI）：单组文件夹列表
-  - **v1.0 PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，作为 WPF 的参考实现
+  - **WPF 入口**（推荐，v1.0.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，多标签组管理（增/删/重命名/切换），点 Launch 启动
+  - **PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，功能与 WPF 一致（1:1）
 - **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
 
 ## 文件结构
@@ -205,8 +204,12 @@ dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ## 发布流程
 
 - **CI**：每次推 `main` / 提 PR → `.github/workflows/ci.yml`：Release 构建 + 测试 + `launcher.ps1` 语法检查
-- **Release**：打 `git tag v3.1.0 && git push origin v3.1.0` → `.github/workflows/release.yml` 自动 publish 自包含单文件 exe 并挂到 GitHub Releases
-- **版本号**：改 `QuickLauncher.Wpf.csproj` 的 `<Version>`；界面右下角显示该版本
+- **Release**：打 `git tag v1.0.0 && git push origin v1.0.0` → `.github/workflows/release.yml` 自动 publish 自包含单文件 exe 并挂到 GitHub Releases
+- **版本号规则（硬规则）**：`Major.Minor.Patch`
+  - **改功能 / 新增能力 / 配置 schema 变更** → 动**第二位**（Minor）：1.0.0 → 1.1.0
+  - **只修 bug / 文档 / 内部重构，行为不变** → 动**第三位**（Patch）：1.0.0 → 1.0.1
+  - **第一位（Major）尽量不动**——只在出现破坏性变更（配置格式不兼容、命令行/行为整体重构）时才升，并写进 README 的迁移说明
+  - 改版本号只改 `QuickLauncher.Wpf.csproj` 的 `<Version>`，然后打同名 tag
 - **改版本号后记得同步**：README 里的下载链接、AGENTS.md 的技术约束
 
 ## WPF + WinForms 混用的歧义陷阱

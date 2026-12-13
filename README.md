@@ -6,7 +6,12 @@ Open several folders as **tabs in a single Windows Explorer window** - one click
 
 ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
-<!-- SCREENSHOT: app window + one Explorer window with several tabs -->
+<!-- SCREENSHOT
+Put the images in docs/ (see docs/README.md), then uncomment the two lines below.
+
+![Quick Launcher](docs/screenshot.png)
+![Folders as tabs](docs/screenshot-tabs.png)
+-->
 
 ## Features
 
