@@ -1,0 +1,97 @@
+using System.IO;
+using QuickLauncher.Wpf.ViewModels;
+using Xunit;
+
+namespace QuickLauncher.Tests;
+
+/// <summary>Config parsing: the two schemas and both entry shapes must work.</summary>
+public sealed class ConfigParsingTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ql-tests-" + Guid.NewGuid().ToString("N"));
+
+    public ConfigParsingTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { /* best effort */ }
+    }
+
+    private MainViewModel LoadFrom(string json, string fileName = "folders.json")
+    {
+        var path = Path.Combine(_dir, fileName);
+        File.WriteAllText(path, json);
+        var vm = new MainViewModel(path);
+        vm.Load();
+        return vm;
+    }
+
+    [Fact]
+    public void Reads_v2_plain_strings()
+    {
+        var vm = LoadFrom("""{ "folders": ["C:\\a", "C:\\b"] }""");
+        Assert.Single(vm.Groups);
+        Assert.Equal(2, vm.ActiveGroup!.Folders.Count);
+        Assert.Equal("C:\\a", vm.ActiveGroup.Folders[0].Path);
+    }
+
+    [Fact]
+    public void Reads_v2_objects()
+    {
+        var vm = LoadFrom("""{ "folders": [{ "path": "C:\\a" }, { "path": "C:\\b" }] }""");
+        Assert.Single(vm.Groups);
+        Assert.Equal(2, vm.ActiveGroup!.Folders.Count);
+    }
+
+    [Fact]
+    public void Reads_v3_objects()
+    {
+        var vm = LoadFrom("""
+        {
+          "groups": [
+            { "name": "work", "folders": [{ "path": "D:\\work" }] },
+            { "name": "home", "folders": [{ "path": "D:\\home" }] }
+          ],
+          "activeGroup": "home"
+        }
+        """);
+        Assert.Equal(2, vm.Groups.Count);
+        Assert.Equal("home", vm.ActiveGroup!.Name);
+        Assert.Equal("D:\\home", vm.ActiveGroup.Folders[0].Path);
+    }
+
+    [Fact]
+    public void Reads_v3_with_plain_strings()
+    {
+        // Hand-edited files often use the string form inside v3 groups.
+        var vm = LoadFrom("""
+        { "groups": [ { "name": "g", "folders": ["C:\\a", "C:\\b"] } ], "activeGroup": "g" }
+        """);
+        Assert.Equal(2, vm.ActiveGroup!.Folders.Count);
+        Assert.Equal("C:\\a", vm.ActiveGroup.Folders[0].Path);
+    }
+
+    [Fact]
+    public void Reads_mixed_entry_shapes()
+    {
+        var vm = LoadFrom("""
+        { "groups": [ { "name": "g", "folders": ["C:\\a", { "path": "C:\\b" }] } ], "activeGroup": "g" }
+        """);
+        Assert.Equal(2, vm.ActiveGroup!.Folders.Count);
+    }
+
+    [Fact]
+    public void Falls_back_to_first_group_when_active_group_is_unknown()
+    {
+        var vm = LoadFrom("""
+        { "groups": [ { "name": "one", "folders": [{ "path": "C:\\a" }] } ], "activeGroup": "missing" }
+        """);
+        Assert.Equal("one", vm.ActiveGroup!.Name);
+    }
+
+    [Fact]
+    public void Reports_error_instead_of_throwing_on_broken_json()
+    {
+        var vm = LoadFrom("{ this is not json ");
+        Assert.Contains("Load failed", vm.Status);
+    }
+}

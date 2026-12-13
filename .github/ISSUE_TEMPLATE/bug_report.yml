@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug!
+
+        **Do not report personal folder paths** - replace them with `C:\...\example`
+        before submitting. The app never sends anything anywhere; the log file stays on your machine.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+      placeholder: I clicked Launch, but the tabs went into a different Explorer window.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Which entry point did you use?
+      options:
+        - WPF app (QuickLauncher.exe)
+        - PowerShell (run.bat)
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11 (22H2 or newer)
+        - Windows 10
+        - Windows Server
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: |
+        `quicklauncher.log` (WPF app) or `launcher.log` (PowerShell) - in the same folder
+        as the app / script. Drag it in here, or paste the interesting lines.
+      render: shell

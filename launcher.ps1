@@ -92,6 +92,35 @@ public class Win32 {
 '@ -ErrorAction SilentlyContinue
 
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+# Tab counting via UI Automation - the Explorer tab bar is a XAML TabView.
+# Needed because a Ctrl+T sent before the tab bar exists is silently swallowed.
+# Keep in sync with ExplorerTabBar (C#).
+function Get-TabCount([IntPtr]$hwnd) {
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+        if ($null -eq $root) { return -1 }
+        $viewCond = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ClassNameProperty,
+            "Microsoft.UI.Xaml.Controls.TabView")
+        $tabView = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $viewCond)
+        $itemCond = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::TabItem)
+        if ($null -ne $tabView) {
+            return $tabView.FindAll([System.Windows.Automation.TreeScope]::Descendants, $itemCond).Count
+        }
+        # No tab strip: count only tab-strip items (the ribbon also has TabItems)
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $itemCond)
+        $n = 0
+        foreach ($i in $all) { if ($i.Current.ClassName -eq "ListViewItem") { $n++ } }
+        if ($n -gt 0) { return $n }
+        return -2   # no tab bar (Windows 10 / tabs disabled)
+    } catch {
+        return -1   # unknown
+    }
+}
 
 # Read config
 if (-not (Test-Path $configPath)) {
@@ -144,11 +173,23 @@ if ($paths.Count -eq 0) {
 
 Log "Folders to open as Tabs:"
 foreach ($f in $paths) {
+    # Keep in sync with PathRules (C#): network paths are refused on purpose
+    # (they trigger SMB authentication) and relative paths are ambiguous.
+    if ($f.StartsWith("\\") -or $f.StartsWith("//")) {
+        Log "  [SKIP] $f  (network path - skipped on purpose)"
+        continue
+    }
+    if (-not [System.IO.Path]::IsPathRooted($f)) {
+        Log "  [SKIP] $f  (not an absolute path)"
+        continue
+    }
     $exists = Test-Path -LiteralPath $f
     if ($exists) { Log "  [OK]   $f" } else { Log "  [MISS] $f" }
 }
 
-$validFolders = @($paths | Where-Object { Test-Path -LiteralPath $_ })
+$validFolders = @($paths | Where-Object {
+    ($_ -notmatch '^\\\\') -and ($_ -notmatch '^//') -and [System.IO.Path]::IsPathRooted($_) -and (Test-Path -LiteralPath $_)
+})
 if ($validFolders.Count -eq 0) {
     Log "[ERROR] No valid folders to open"
     return
@@ -173,10 +214,16 @@ function Escape-SendKeys([string]$text) {
 }
 
 # Start first explorer (do NOT use -PassThru; explorer double-forks, MainWindowHandle ends up empty)
+# Remember the Explorer windows that already exist: without this we would grab
+# the FIRST CabinetWClass window on the desktop, which is often an unrelated
+# window the user already had open. Keep in sync with ExplorerLauncher (C#).
+$knownHwnds = @{}
+foreach ($c in [Win32]::FindCabinetWindows()) { $knownHwnds[[string]$c.Hwnd] = $true }
+
 $firstFolder = $validFolders[0]
 Log ""
 Log "[1] Starting first explorer: $firstFolder"
-Start-Process explorer.exe -ArgumentList "`"$firstFolder`""
+Start-Process -FilePath (Join-Path $env:WINDIR "explorer.exe") -ArgumentList "`"$firstFolder`""
 
 # Allow ourselves to take foreground (helps SetForegroundWindow succeed in Win11)
 [Win32]::AllowSetForegroundWindow([uint32][System.Diagnostics.Process]::GetCurrentProcess().Id) | Out-Null
@@ -189,13 +236,40 @@ Start-Sleep -Milliseconds 4000
 Log "[3] Finding explorer window (CabinetWClass enumeration)..."
 $hwnd = [System.IntPtr]::Zero
 $foundPid = 0
+$foundTitle = ""
+$leaf = Split-Path $firstFolder -Leaf
 for ($retry = 0; $retry -lt 30; $retry++) {
     $cabinets = [Win32]::FindCabinetWindows()
     if ($cabinets.Count -gt 0) {
-        $hwnd = $cabinets[0].Hwnd
-        $foundPid = $cabinets[0].Pid
-        $foundTitle = $cabinets[0].Title
-        break
+        $target = $null
+
+        # 1) a window that did not exist before this launch
+        foreach ($c in $cabinets) {
+            if (-not $knownHwnds.ContainsKey([string]$c.Hwnd)) { $target = $c; break }
+        }
+        if ($target) {
+            Log "    Found new explorer window (was not open before)."
+        } else {
+            # 2) an already open window showing the folder we asked for
+            if ($leaf) {
+                foreach ($c in $cabinets) {
+                    if ($c.Title -like "*$leaf*") { $target = $c; break }
+                }
+                if ($target) { Log "    Reusing existing explorer window showing '$leaf'." }
+            }
+            # 3) last resort: the first window (the new one may still be starting)
+            if (-not $target -and $retry -ge 3) {
+                $target = $cabinets[0]
+                Log "    [WARN] No new window appeared - falling back to the first explorer window."
+            }
+        }
+
+        if ($target) {
+            $hwnd = $target.Hwnd
+            $foundPid = $target.Pid
+            $foundTitle = $target.Title
+            break
+        }
     }
     Log "    Retry $retry - no CabinetWClass yet, waiting 1s..."
     Start-Sleep -Milliseconds 1000
@@ -221,6 +295,24 @@ if ($fgHwnd -eq $hwnd) {
     Log "            SendKeys may not work. Please click explorer window once."
 }
 
+# Wait until the tab bar exists - a Ctrl+T sent earlier is swallowed by Explorer
+# and the folder lands in the current tab instead of a new one.
+$waited = 0
+while ($waited -lt 15000) {
+    $tabCount = Get-TabCount $hwnd
+    if ($tabCount -eq -2) {
+        Log "    [INFO] This Explorer window has no tab bar (Windows 10?) - folders will open in separate windows."
+        break
+    }
+    if ($tabCount -gt 0) {
+        Log "    Tab bar ready ($tabCount tab(s))."
+        break
+    }
+    if ($waited -eq 0) { Log "    Waiting for the Explorer tab bar to appear..." }
+    Start-Sleep -Milliseconds 500
+    $waited += 500
+}
+
 # Add remaining folders as new Tabs
 for ($i = 1; $i -lt $validFolders.Count; $i++) {
     $folder = $validFolders[$i]
@@ -233,8 +325,28 @@ for ($i = 1; $i -lt $validFolders.Count; $i++) {
 
     # Ctrl+T (new tab)
     Log "      Sending Ctrl+T..."
+    $tabsBefore = Get-TabCount $hwnd
     [System.Windows.Forms.SendKeys]::SendWait("^t")
     Start-Sleep -Milliseconds 800
+
+    # Verify the tab really appeared; retry when Explorer swallowed the key.
+    if ($tabsBefore -ge 0) {
+        $added = $false
+        for ($attempt = 0; $attempt -le 3; $attempt++) {
+            Start-Sleep -Milliseconds 300
+            $tabsAfter = Get-TabCount $hwnd
+            if ($tabsAfter -lt 0 -or $tabsAfter -gt $tabsBefore) { $added = $true; break }
+            if ($attempt -lt 3) {
+                Log "      [WARN] The new tab did not appear - retrying..."
+                [Win32]::SetForegroundWindow($hwnd) | Out-Null
+                Start-Sleep -Milliseconds 200
+                $tabsBefore = Get-TabCount $hwnd
+                [System.Windows.Forms.SendKeys]::SendWait("^t")
+                Start-Sleep -Milliseconds 800
+            }
+        }
+        if (-not $added) { Log "      [WARN] Could not create a new tab - the folder may land in the current tab." }
+    }
 
     # Ctrl+L (force focus into address bar - otherwise SendKeys routes to Cortana)
     Log "      Sending Ctrl+L (focus address bar)..."
@@ -242,23 +354,56 @@ for ($i = 1; $i -lt $validFolders.Count; $i++) {
     Start-Sleep -Milliseconds 400
 
     # Paste path via clipboard (avoids Chinese IME intercepting `\` as `,`)
+    # Capture ALL clipboard formats, not just text: the user may have copied
+    # files or an image that must survive this launch. Keep in sync with
+    # ClipboardService (C#).
     $savedClip = $null
+    $savedClipData = $null
     try {
-        if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+        $src = [System.Windows.Forms.Clipboard]::GetDataObject()
+        if ($null -ne $src) {
+            $dst = New-Object System.Windows.Forms.DataObject
+            $copied = $false
+            foreach ($fmt in $src.GetFormats($false)) {
+                try {
+                    $data = $src.GetData($fmt, $false)
+                    if ($null -ne $data) { $dst.SetData($fmt, $data); $copied = $true }
+                } catch { }
+            }
+            if ($copied) { $savedClipData = $dst }
+        }
+        if ($null -eq $savedClipData -and [System.Windows.Forms.Clipboard]::ContainsText()) {
             $savedClip = [System.Windows.Forms.Clipboard]::GetText()
         }
     } catch { }
     try {
-        [System.Windows.Forms.Clipboard]::SetText($folder)
-        Start-Sleep -Milliseconds 100
-        Log "      Pasting path (Ctrl+V)..."
-        [System.Windows.Forms.SendKeys]::SendWait("^v")
-        Start-Sleep -Milliseconds 300
-    } finally {
-        # Restore original clipboard
-        if ($null -ne $savedClip) {
-            try { [System.Windows.Forms.Clipboard]::SetText($savedClip) } catch { }
+        $pasted = $false
+        for ($try = 0; $try -lt 10; $try++) {
+            try { [System.Windows.Forms.Clipboard]::SetText($folder); $pasted = $true; break } catch { Start-Sleep -Milliseconds 150 }
         }
+        if ($pasted) {
+            Start-Sleep -Milliseconds 100
+            Log "      Pasting path (Ctrl+V)..."
+            [System.Windows.Forms.SendKeys]::SendWait("^v")
+            Start-Sleep -Milliseconds 300
+        } else {
+            # Clipboard is locked by another application: type the path instead
+            # of aborting the whole launch.
+            Log "      [WARN] Clipboard is busy - typing the path instead."
+            [System.Windows.Forms.SendKeys]::SendWait((Escape-SendKeys $folder))
+            Start-Sleep -Milliseconds 300
+        }
+    } finally {
+        # Restore the original clipboard (all formats)
+        try {
+            if ($null -ne $savedClipData) {
+                [System.Windows.Forms.Clipboard]::SetDataObject($savedClipData, $true)
+            } elseif ($null -ne $savedClip) {
+                [System.Windows.Forms.Clipboard]::SetText($savedClip)
+            } else {
+                [System.Windows.Forms.Clipboard]::Clear()
+            }
+        } catch { }
     }
 
     # Enter

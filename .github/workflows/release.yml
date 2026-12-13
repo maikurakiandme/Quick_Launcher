@@ -1,0 +1,71 @@
+name: Release
+
+# Tag a version to publish a downloadable build:
+#   git tag v3.1.0 && git push origin v3.1.0
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish single-file exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj --configuration Release
+
+      # Self-contained: users get an exe that runs without installing .NET.
+      - name: Publish (self-contained, single file)
+        run: >
+          dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          --output publish
+
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item publish/QuickLauncher.exe release/ -Force
+          Copy-Item folders.example.json release/ -Force
+          Copy-Item README.md release/README.md -Force
+          Copy-Item LICENSE release/LICENSE -Force
+          Get-ChildItem release | Format-Table Name, Length
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/QuickLauncher.exe
+            release/folders.example.json
+            release/README.md
+            release/LICENSE
+          generate_release_notes: true
+          body: |
+            ## Download
+
+            **`QuickLauncher.exe`** - single file, no .NET installation needed.
+            Put it anywhere, run it, and configure your folders in the app.
+
+            Also included: `folders.example.json` (config template) and `README.md`.
+
+            ### PowerShell alternative
+
+            Clone the repository and double-click `run.bat` - no .NET required.

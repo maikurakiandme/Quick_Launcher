@@ -1,0 +1,7 @@
+# Normalize line endings: git stores LF, Windows checkouts get CRLF.
+* text=auto
+
+# Windows scripts MUST be CRLF - a LF-only .bat misbehaves (labels/goto).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

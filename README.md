@@ -1,119 +1,155 @@
 # Quick Launcher
 
-一键打开 Windows 资源管理器，自动以 Tab 形式展示预设的多个文件夹。支持**多标签组**（v3.0）：预设几组文件夹，启动时选一个就开一组 Tab。
+Open several folders as **tabs in a single Windows Explorer window** - one click, no more five separate windows.
 
-![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
+[中文文档](README.zh-CN.md) · [Releases (download)](https://github.com/maikurakiandme/Quick_Launcher/releases) · [Report an issue](https://github.com/maikurakiandme/Quick_Launcher/issues)
 
-## 特点
+![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
-- **一个窗口 + N 个 Tab**，不再开一堆独立窗口
-- **多标签组**：工作用一组、日常用一组，切换即用
-- 两种入口：WPF 图形界面（推荐）/ 纯 PowerShell 脚本
-- 零第三方依赖，不装任何浏览器插件
+<!-- SCREENSHOT: app window + one Explorer window with several tabs -->
 
-## 环境要求
+## Features
 
-- Windows 10 / 11
-- WPF 界面需要 [.NET 8 桌面运行时](https://dotnet.microsoft.com/download/dotnet/8.0)（或 SDK）
-- PowerShell 方式只需要 Windows 自带的 PowerShell 5.1
+- **One window, N tabs** - your folders open side by side in Explorer's tab bar
+- **Folder groups** - keep a "work" set and a "daily" set, switch with one click
+- **Two entry points** - a WPF app (GUI) or a pure PowerShell script, pick either
+- **Zero dependencies** - no browser extension, no third-party software
+- **Offline** - no network access, no telemetry, no analytics
 
-## 快速开始
+## Requirements
 
-### 方式一（推荐）：WPF 图形界面
+- **Windows 11 22H2 or newer** for the tab experience. Windows 10 Explorer has
+  no tab bar, so the app degrades to opening separate windows there.
+- For the WPF app: [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+  (or the SDK, if you build from source)
+- For the PowerShell entry point: nothing - Windows ships PowerShell 5.1
 
-1. 克隆仓库后先准备自己的配置（见下方「配置」）：
-   ```bash
-   copy folders.example.json folders.json   # Windows CMD；PowerShell 用 Copy-Item
-   ```
-   然后把 `folders.json` 里的占位路径改成你自己的
-2. 编译：
+## Quick start
 
-   ```bash
-   dotnet build QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
-   ```
+### Option A - download the exe (recommended)
 
-3. 运行 `QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe`
-   （用 VS Code 打开本目录可直接按 **F5** 启动调试）
+1. Grab `QuickLauncher.exe` from the [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases)
+   - it is a single self-contained file, **no .NET installation required**
+2. Put it anywhere (e.g. `C:\Tools\`) and run it
+3. Click **Add** to pick your folders, then **Launch**
 
-4. 界面操作：
-   - 顶部 **Group 下拉框**选当前活动组；点 **New / Rename / Delete** 管理组
-   - 下方 DataGrid 显示当前组的文件夹：点 **Add** 加、**Remove** 删、**Up/Down** 调顺序
-   - 点 **Save** 写回 `folders.json`
-   - 点 **Launch** 一键启动（当前活动组的所有文件夹开成 Tab）
+### Option B - build from source
 
-> 想发一个免安装的单文件 exe，见文末「发布」。
+```bash
+git clone https://github.com/maikurakiandme/Quick_Launcher.git
+cd Quick_Launcher
+copy folders.example.json folders.json   # Windows CMD; PowerShell: Copy-Item
+```
 
-### 方式二：PowerShell 脚本（参考实现）
+Edit `folders.json` with your own paths, then:
 
-双击 [run.bat](run.bat)。脚本会读 v3 schema 的 `activeGroup` 字段启动那一组，不需要 .NET。
+```bash
+dotnet build QuickLauncher.sln
+dotnet run --project QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
+```
 
-## 配置
+Visual Studio: open `QuickLauncher.sln`, press **F5**. VS Code: open the folder, press **F5**.
 
-仓库里有两个文件：
+### Option C - PowerShell only (no .NET)
 
-| 文件 | 是否入库 | 说明 |
+Clone the repository and double-click **run.bat**. It reads the same config file.
+
+## Configuration
+
+| File | In git? | Purpose |
 |---|---|---|
-| `folders.example.json` | ✅ 入库 | 模板，含占位路径，新克隆的起点 |
-| `folders.json` | ❌ git 忽略 | **你自己的**配置，路径填这里 |
+| `folders.example.json` | yes | Template with placeholder paths - the starting point |
+| `folders.json` | **no** (git-ignored) | **Your** configuration |
 
-新克隆后先 `copy folders.example.json folders.json` 再改路径。找不到 `folders.json` 时程序会回退读模板（路径不存在会被跳过），不会报错。
+Copy the template and edit it. If `folders.json` is missing, the app falls back
+to the template - nothing breaks, the placeholder paths are simply skipped.
 
-`folders.json`——v3 格式（多组）：
+### Format (v3 - multiple groups)
 
 ```json
 {
   "groups": [
-    { "name": "默认", "folders": [{ "path": "C:\\path1" }, { "path": "C:\\path2" }] },
-    { "name": "工作", "folders": [{ "path": "D:\\Work" }, { "path": "D:\\Project" }] }
+    {
+      "name": "Default",
+      "folders": [
+        { "path": "C:\\Users\\You\\Desktop" },
+        { "path": "C:\\Users\\You\\Documents" }
+      ]
+    },
+    {
+      "name": "Work",
+      "folders": [
+        { "path": "D:\\Work" },
+        { "path": "D:\\Project" }
+      ]
+    }
   ],
-  "activeGroup": "默认"
+  "activeGroup": "Default"
 }
 ```
 
-- `activeGroup` 是当前活动组的名字（v1.0 PS 启动时按这个名字找）
-- **v3 里 `folders` 是对象数组**（`{"path": "..."}`，WPF Save 写出的就是这个格式）；v2 的纯字符串数组也能读
-- 字段名必须小写（`groups` / `activeGroup` / `name` / `folders`）—— 改后会导致读不到
-- **兼容 v2 旧格式** `{ "folders": [...] }` —— WPF 启动时自动包装为 "默认" 组
-- **路径不存在会被跳过**（控制台显示 `[MISS]`）
-- 不建议用网络盘 UNC 路径（`\\server\share`）：启动慢，容易超时
+- Field names must be **lowercase** (`groups` / `activeGroup` / `name` / `folders`)
+- `activeGroup` selects the group the launcher opens
+- Folder entries may also be plain strings (`"C:\\path"`); both shapes are read
+- The older single-group format `{ "folders": [...] }` still works
+- **Network paths (`\\server\share`) are refused on purpose** - see
+  [Security](#security--privacy)
 
-## 工作原理
+## How it works
 
-启动 `explorer.exe` 打开第一个路径，然后用 Win32 API + 剪贴板 + SendKeys 模拟键盘操作，依次把其他路径加成 Tab。
+The launcher starts `explorer.exe` on the first folder, then uses Win32 +
+clipboard + `SendKeys` to add the remaining folders as tabs:
 
-关键技术点：
-- `EnumWindows` 找资源管理器窗口（`CabinetWClass`）
-- `Ctrl+T` 开新 Tab
-- `Ctrl+L` 把焦点切到地址栏
-- 剪贴板粘贴路径（绕过中文输入法对 `\` 的拦截）
-- `Enter` 跳转到路径
+1. `EnumWindows` finds the Explorer window (`CabinetWClass`) **that this launch created**
+2. `Ctrl+T` opens a new tab
+3. `Ctrl+L` focuses the address bar
+4. the path is pasted from the clipboard (this avoids the Chinese IME turning
+   `\` into `,`)
+5. `Enter` navigates
 
-## 发布
+The clipboard is captured in full beforehand and restored afterwards - your
+copied files and images survive a launch.
 
-框架依赖（~150KB，需 .NET 8 桌面运行时）：
+## Security & privacy
+
+Quick Launcher runs entirely on your machine.
+
+- **No network calls, no telemetry, no analytics, no update check.**
+- Your folder list stays in `folders.json` next to the app.
+- The clipboard is read and restored locally; it is never sent anywhere.
+- Logs (`quicklauncher.log` / `launcher.log`) stay in the app folder.
+- Network paths are refused: opening `\\host\share` makes Windows authenticate
+  against that host, which can leak credentials.
+- The config is written atomically; the previous version is kept as
+  `folders.json.bak`.
+- The PowerShell entry point uses your machine's execution policy and only falls
+  back to `Bypass` when the script was blocked from starting.
+
+See [SECURITY.md](SECURITY.md) for the full picture.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Tabs open in the wrong Explorer window | Close other Explorer windows first, or click the target window once and press `Ctrl+T` manually |
+| Path shows `、` instead of `\` | Switch to an English input method and try again |
+| A folder does not open | Check the path; missing folders are skipped and logged as `[MISS]` |
+| "Load failed" in the status bar | The config file is not valid JSON - open it and fix the syntax |
+| Which file is being used? | The path is shown at the bottom of the app window |
+| Nothing happens at all | Check `quicklauncher.log` / `launcher.log` for `[ERROR]` lines |
+
+More cases are collected in [AGENTS.md](AGENTS.md).
+
+## Development
 
 ```bash
-dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+dotnet build QuickLauncher.sln
+dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ```
 
-自包含（~70MB，无运行时依赖）：把 `--self-contained false` 改成 `true`，并加 `-p:EnableCompressionInSingleFile=true`。
+CI runs on every push; tagging `v*` publishes a single-file build to Releases.
 
-## 故障排查
-
-| 症状 | 修法 |
-|---|---|
-| WPF 启动后 ComboBox 显示 "默认" 但 DataGrid 空、状态栏 "Loaded 1 group(s), active: 默认 (0 folders)" | `FolderGroup.Folders` 必须是 public setter（`{ get; set; }`），不能用 init-only getter——`System.Text.Json` 在 `PropertyNameCaseInsensitive` 模式下对 init-only 集合返回 0 items。完整根因看 AGENTS.md "System.Text.Json 已知陷阱" |
-| WPF 启动后 ComboBox / DataGrid 全空，状态栏 "Empty or invalid folders.json" | 这是 v3 schema 字段名大小写问题（看 AGENTS.md "故障排查"对应行） |
-| 改了根目录 `folders.json`，但 Debug / Release / publish 启动看到的还是旧内容 | `MainViewModel.ConfigPath` 现在 BaseDirectory 优先、BaseDirectory 缺失时向上找项目根——所以删掉 `bin/.../folders.json` 让向上找生效 |
-| WPF 编译错 `Application` / `Clipboard` 歧义 | WPF + WinForms 混用已知问题，看 AGENTS.md "WPF + WinForms 混用的歧义陷阱" |
-| 弹窗一闪而过 | 双击 `run.bat` 而不是 `launcher.ps1` |
-| 开了多个独立窗口 | 重新跑一次（explorer 已常驻会快） |
-| 路径里 `\` 变 `、` | 临时切英文输入法，或再跑一次 |
-| 某个路径没开 | 检查路径是否正确；不存在会跳过 |
-
-## 贡献
-
-欢迎提 Issue 和 PR。项目规范（目录约定、技术约束、故障排查沉淀）见 [AGENTS.md](AGENTS.md)。
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 

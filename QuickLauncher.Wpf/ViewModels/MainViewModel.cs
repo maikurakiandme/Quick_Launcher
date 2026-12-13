@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -15,31 +20,33 @@ namespace QuickLauncher.Wpf.ViewModels;
 
 public sealed class MainViewModel : ObservableObject
 {
-    // Resolve folders.json at startup. Prefer the project root (walk upward from the
-    // exe directory) so F5 / Debug / Release / publish all share ONE file. Fallback
-    // to the exe's own directory (the published-bundle case where there is no
-    // project root to walk up to). The resolved path is cached and used for both
-    // Load and Save, so writes always land in the same place reads came from.
-    private static readonly string ConfigPath = ResolveConfigPath();
+    // Resolve folders.json at startup. Prefer the exe's own directory, then
+    // walk upward so F5 / Debug / Release / publish all share ONE file. The
+    // resolved path is cached and used for both Load and Save, so writes
+    // always land in the same place reads came from.
+    private readonly string _configPath;
 
-    private static string ResolveConfigPath()
+    /// <summary>Shipped sample config - never written to (see <see cref="SaveTargetPath"/>).</summary>
+    private const string ExampleFileName = "folders.example.json";
+
+    /// <summary>
+    /// Decide which config file to use.
+    /// Order: the exe's own folder, then upward for the user's config, then
+    /// upward for the shipped sample (fresh clone has no folders.json).
+    /// </summary>
+    public static string ResolveConfigPath(string baseDirectory)
     {
-        var local = Path.Combine(AppContext.BaseDirectory, "folders.json");
+        var local = Path.Combine(baseDirectory, "folders.json");
         if (File.Exists(local)) return local;
 
-        // Walk up from the exe folder looking for the user's own config first,
-        // then for the shipped sample (fresh clone has no folders.json).
-        return FindUpward("folders.json")
-            ?? FindUpward(ExampleFileName)
+        return FindUpward(baseDirectory, "folders.json")
+            ?? FindUpward(baseDirectory, ExampleFileName)
             ?? local;
     }
 
-    /// <summary>Shipped sample config — never written to (see <see cref="Save"/>).</summary>
-    private const string ExampleFileName = "folders.example.json";
-
-    private static string? FindUpward(string fileName)
+    private static string? FindUpward(string baseDirectory, string fileName)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(baseDirectory);
         while (dir != null)
         {
             var candidate = Path.Combine(dir.FullName, fileName);
@@ -54,10 +61,11 @@ public sealed class MainViewModel : ObservableObject
         // Case-insensitive read kept for forward-compat with any existing on-disk
         // files written before [JsonPropertyName] was added to FolderItem.Path.
         // NOTE: the actual deserialization of ObservableCollection<FolderItem>
-        // works only when FolderGroup.Folders has a public setter — see the
+        // works only when FolderGroup.Folders has a public setter - see the
         // models' notes. init-only getters return 0 items under case-insensitive
         // read (dotnet/runtime quirk; verified on net8.0).
         PropertyNameCaseInsensitive = true,
+        Converters = { new FolderItemConverter() },
     };
 
     private static readonly JsonSerializerOptions JsonWriteOpts = new()
@@ -65,8 +73,12 @@ public sealed class MainViewModel : ObservableObject
         WriteIndented = true,
         // Defense in depth: even if a future Model forgets [JsonPropertyName],
         // the written file uses v3's lowercase field names instead of the
-        // default PascalCase. Matches the schema documented in CLAUDE.md.
+        // default PascalCase. Matches the schema documented in AGENTS.md.
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        // Write real Chinese characters instead of \uXXXX escapes, so the
+        // config stays hand-editable.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new FolderItemConverter() },
     };
 
     // All groups (ComboBox binds here)
@@ -74,6 +86,12 @@ public sealed class MainViewModel : ObservableObject
 
     // DataGrid binds to this - proxy that points to ActiveGroup.Folders
     public ObservableCollection<FolderItem> Folders { get; } = new();
+
+    /// <summary>Absolute path of the config file in use - shown in the UI.</summary>
+    public string ConfigPathText { get; }
+
+    /// <summary>Application version - shown in the UI.</summary>
+    public string VersionText { get; }
 
     private FolderGroup? _activeGroup;
     public FolderGroup? ActiveGroup
@@ -116,9 +134,27 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand AddGroupCommand { get; }
     public RelayCommand RemoveGroupCommand { get; }
     public RelayCommand RenameGroupCommand { get; }
+    public RelayCommand StopCommand { get; }
 
-    public MainViewModel()
+    private CancellationTokenSource? _launchCts;
+    private readonly List<FolderGroup> _subscribedGroups = new();
+    private readonly PropertyChangedEventHandler _groupChangedHandler;
+
+    /// <summary>Log file next to the config - helps when users report problems.</summary>
+    private string LogFilePath => Path.Combine(
+        Path.GetDirectoryName(_configPath) ?? AppContext.BaseDirectory, "quicklauncher.log");
+
+    public MainViewModel(string? configPath = null)
     {
+        _configPath = configPath ?? ResolveConfigPath(AppContext.BaseDirectory);
+        _groupChangedHandler = (_, _) => Status = "Group modified (remember to Save).";
+
+        ConfigPathText = $"Config: {_configPath}";
+        VersionText = "v" + (Assembly.GetExecutingAssembly()
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
+            ?? "?");
+
         AddCommand        = new RelayCommand(_ => AddFolder(),      _ => !IsBusy && ActiveGroup != null);
         RemoveCommand     = new RelayCommand(o => RemoveFolder(o as FolderItem), o => o is FolderItem && !IsBusy && ActiveGroup != null);
         MoveUpCommand     = new RelayCommand(o => Move(o as FolderItem, -1),     o => CanMove(o as FolderItem, -1));
@@ -128,6 +164,7 @@ public sealed class MainViewModel : ObservableObject
         AddGroupCommand   = new RelayCommand(_ => AddGroup(), _ => !IsBusy);
         RemoveGroupCommand = new RelayCommand(_ => RemoveGroup(), _ => !IsBusy && ActiveGroup != null);
         RenameGroupCommand = new RelayCommand(_ => RenameGroup(), _ => !IsBusy && ActiveGroup != null);
+        StopCommand       = new RelayCommand(_ => Stop(), _ => IsBusy);
 
         // Keep Folders proxy in sync with ActiveGroup.Folders changes
         Groups.CollectionChanged += (_, _) => SyncFoldersProxy();
@@ -148,21 +185,36 @@ public sealed class MainViewModel : ObservableObject
         CommandManager.InvalidateRequerySuggested();
     }
 
+    /// <summary>Subscribe once per group; re-loading must not stack handlers.</summary>
+    private void TrackGroup(FolderGroup group)
+    {
+        group.PropertyChanged += _groupChangedHandler;
+        _subscribedGroups.Add(group);
+    }
+
+    private void UntrackGroups()
+    {
+        foreach (var g in _subscribedGroups)
+            g.PropertyChanged -= _groupChangedHandler;
+        _subscribedGroups.Clear();
+    }
+
     public void Load()
     {
         try
         {
-            if (!File.Exists(ConfigPath))
+            if (!File.Exists(_configPath))
             {
                 Status = "No folders.json - click Add to start.";
                 return;
             }
-            var json = File.ReadAllText(ConfigPath);
+            var json = File.ReadAllText(_configPath);
 
             // Detect schema: v3 has "groups", v2 has top-level "folders"
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
+            UntrackGroups();
             Groups.Clear();
 
             if (root.TryGetProperty("groups", out _))
@@ -173,7 +225,7 @@ public sealed class MainViewModel : ObservableObject
                 {
                     foreach (var g in cfg.Groups)
                     {
-                        g.PropertyChanged += (_, _) => Status = "Group modified (remember to Save).";
+                        TrackGroup(g);
                         Groups.Add(g);
                     }
                 }
@@ -183,22 +235,16 @@ public sealed class MainViewModel : ObservableObject
             }
             else if (root.TryGetProperty("folders", out _) || root.TryGetProperty("Folders", out _))
             {
-                // v2 schema fallback - read directly via JsonElement (avoids nested-class deserialization quirks)
-                // Check both lowercase "folders" (correct) and "Folders" (legacy bad writes from WPF v3.0 before JsonPropertyName fix)
-                var foldersProp = root.TryGetProperty("folders", out var foldersEl) ? foldersEl : root.GetProperty("Folders");
+                // v2 schema - single anonymous group. FolderItemConverter makes
+                // this accept both plain strings and { "path": ... } objects.
+                var legacy = JsonSerializer.Deserialize<LegacyFoldersConfig>(json, JsonReadOpts);
                 var group = new FolderGroup { Name = "默认" };
-                if (foldersProp.ValueKind == JsonValueKind.Array)
+                foreach (var f in legacy?.Folders ?? new List<FolderItem>())
                 {
-                    foreach (var f in foldersProp.EnumerateArray())
-                    {
-                        if (f.ValueKind == JsonValueKind.String)
-                        {
-                            var path = f.GetString();
-                            if (!string.IsNullOrWhiteSpace(path))
-                                group.Folders.Add(new FolderItem { Path = path });
-                        }
-                    }
+                    if (!string.IsNullOrWhiteSpace(f.Path))
+                        group.Folders.Add(f);
                 }
+                TrackGroup(group);
                 Groups.Add(group);
                 ActiveGroup = group;
             }
@@ -219,6 +265,13 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>v2 (legacy) shape: a flat list of folders.</summary>
+    private sealed class LegacyFoldersConfig
+    {
+        [JsonPropertyName("folders")]
+        public List<FolderItem> Folders { get; set; } = new();
+    }
+
     public void Save()
     {
         try
@@ -229,7 +282,7 @@ public sealed class MainViewModel : ObservableObject
                 ActiveGroup = ActiveGroup?.Name ?? ""
             };
             var json = JsonSerializer.Serialize(cfg, JsonWriteOpts);
-            File.WriteAllText(SaveTargetPath(), json);
+            WriteConfigAtomic(SaveTargetPath(), json);
             Status = $"Saved at {DateTime.Now:HH:mm:ss}.";
         }
         catch (Exception ex)
@@ -239,15 +292,49 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Write the config atomically and keep the previous version as .bak.
+    /// A half-written config would lose every folder the user configured.
+    /// </summary>
+    private static void WriteConfigAtomic(string target, string json)
+    {
+        var dir = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        var tmp = target + ".tmp";
+        var bak = target + ".bak";
+        File.WriteAllText(tmp, json);
+
+        if (File.Exists(target))
+        {
+            try
+            {
+                File.Replace(tmp, target, bak);
+                return;
+            }
+            catch (IOException)
+            {
+                // File.Replace is not supported everywhere - fall through.
+            }
+            catch (PlatformNotSupportedException)
+            {
+                // Same as above.
+            }
+            File.Copy(target, bak, overwrite: true);
+        }
+
+        File.Move(tmp, target, overwrite: true);
+    }
+
+    /// <summary>
     /// Never overwrite the shipped sample: when the config currently points at
     /// folders.example.json, save to a sibling folders.json instead.
     /// </summary>
-    private static string SaveTargetPath()
+    private string SaveTargetPath()
     {
-        if (!Path.GetFileName(ConfigPath).Equals(ExampleFileName, StringComparison.OrdinalIgnoreCase))
-            return ConfigPath;
+        if (!Path.GetFileName(_configPath).Equals(ExampleFileName, StringComparison.OrdinalIgnoreCase))
+            return _configPath;
 
-        var sibling = Path.Combine(Path.GetDirectoryName(ConfigPath) ?? AppContext.BaseDirectory, "folders.json");
+        var sibling = Path.Combine(Path.GetDirectoryName(_configPath) ?? AppContext.BaseDirectory, "folders.json");
         return sibling;
     }
 
@@ -257,9 +344,15 @@ public sealed class MainViewModel : ObservableObject
         var dlg = new OpenFolderDialog { Title = "Select folder" };
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
         {
-            ActiveGroup.Folders.Add(new FolderItem { Path = dlg.FolderName });
+            var path = dlg.FolderName;
+            if (ActiveGroup.Folders.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                Status = "Already in this group.";
+                return;
+            }
+            ActiveGroup.Folders.Add(new FolderItem { Path = path });
             SyncFoldersProxy();
-            Status = $"Added: {dlg.FolderName}";
+            Status = $"Added: {path}";
         }
     }
 
@@ -298,7 +391,7 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
         var group = new FolderGroup { Name = name };
-        group.PropertyChanged += (_, _) => Status = "Group modified (remember to Save).";
+        TrackGroup(group);
         Groups.Add(group);
         ActiveGroup = group;
         Status = $"Added group: {name}";
@@ -351,13 +444,20 @@ public sealed class MainViewModel : ObservableObject
         if (ActiveGroup == null) return;
         IsBusy = true;
         Save();
+
+        _launchCts = new CancellationTokenSource();
         var launcher = new ExplorerLauncher();
-        launcher.Log += msg => Status = msg;
+        launcher.Log += msg => { Status = msg; WriteLog(msg); };
+        WriteLog($"--- Launch (group: {ActiveGroup.Name}, config: {_configPath}) ---");
         try
         {
             var folderPaths = ActiveGroup.Folders.Select(f => f.Path).ToList();
-            await launcher.LaunchAsync(folderPaths);
+            await launcher.LaunchAsync(folderPaths, _launchCts.Token);
             Status = $"Done. (group: {ActiveGroup.Name})";
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Stopped.";
         }
         catch (Exception ex)
         {
@@ -365,7 +465,37 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
+            _launchCts?.Dispose();
+            _launchCts = null;
             IsBusy = false;
+        }
+    }
+
+    private void Stop()
+    {
+        try
+        {
+            _launchCts?.Cancel();
+            Status = "Stopping...";
+        }
+        catch (ObjectDisposedException)
+        {
+            // Nothing to cancel.
+        }
+    }
+
+    /// <summary>Append a line to the log file. Never throws.</summary>
+    private void WriteLog(string message)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(LogFilePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.AppendAllText(LogFilePath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Logging must never break the app.
         }
     }
 }

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -11,6 +11,23 @@
     <AssemblyName>QuickLauncher</AssemblyName>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
+
+    <!-- Project metadata: shows up in Windows file properties and lets GitHub
+         link the source of a published build back to this repository. -->
+    <Version>3.1.0</Version>
+    <Product>Quick Launcher</Product>
+    <Description>Open several folders as tabs in one Windows Explorer window.</Description>
+    <Authors>maikurakiandme</Authors>
+    <Company>maikurakiandme</Company>
+    <Copyright>Copyright (c) 2026 maikurakiandme</Copyright>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/maikurakiandme/Quick_Launcher.git</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+
+    <!-- Quality gate: no warnings allowed in the build. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

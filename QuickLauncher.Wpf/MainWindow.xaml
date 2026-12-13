@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:QuickLauncher.Wpf.ViewModels"
         Title="Quick Launcher"
-        Height="460" Width="680"
+        Height="500" Width="720"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanMinimize">
     <Window.DataContext>
@@ -17,7 +17,14 @@
 
         <Border DockPanel.Dock="Bottom"
                 Background="#F0F0F0" Padding="8,4" Margin="0,8,0,0">
-            <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis"/>
+            <StackPanel>
+                <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding ConfigPathText}" FontSize="11" Foreground="#707070"
+                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                           ToolTip="{Binding ConfigPathText}"/>
+                <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="#707080"
+                           HorizontalAlignment="Right"/>
+            </StackPanel>
         </Border>
 
         <Grid DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -35,9 +42,11 @@
                         CommandParameter="{Binding ElementName=Grid, Path=SelectedItem}"/>
                 <Button Content="Save"   Command="{Binding SaveCommand}"     Width="60"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="Launch"
-                    Command="{Binding LaunchCommand}"
-                    Width="120" Height="32" FontWeight="Bold"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Stop"   Command="{Binding StopCommand}"     Width="60" Height="32" Margin="0,0,8,0"/>
+                <Button Content="Launch" Command="{Binding LaunchCommand}"
+                        Width="120" Height="32" FontWeight="Bold"/>
+            </StackPanel>
         </Grid>
 
         <!-- Group selector + management -->

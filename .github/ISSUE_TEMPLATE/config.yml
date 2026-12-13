@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Chinese README
+    url: https://github.com/maikurakiandme/Quick_Launcher/blob/main/README.zh-CN.md
+    about: 中文说明文档
+  - name: Releases (download)
+    url: https://github.com/maikurakiandme/Quick_Launcher/releases
+    about: 下载单文件 exe（无需安装 .NET）

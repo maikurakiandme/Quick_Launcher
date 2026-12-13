@@ -1,4 +1,4 @@
-# .NET build artifacts
+# Build artifacts
 bin/
 obj/
 *.user
@@ -7,9 +7,12 @@ obj/
 
 # Runtime logs
 launcher.log
+quicklauncher.log
 
 # Local personal config (copy folders.example.json -> folders.json, then edit)
 folders.json
+folders.json.bak
+folders.json.tmp
 
 # Icon development artifacts
 icon-candidates/
