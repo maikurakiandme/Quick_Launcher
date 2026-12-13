@@ -32,9 +32,13 @@ jobs:
           $props = Get-Content Directory.Build.props -Raw
           if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到 Directory.Build.props 里的版本号" }
           $version = $Matches[1]
-          $tag = "${GITHUB_REF_NAME}"
-          if ($tag -ne "v$version") { throw "标签 $tag 与版本号 $version 不一致" }
-          Write-Host "发布版本 v$version"
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -like "v*") {
+            if ($tag -ne "v$version") { throw "标签 $tag 与版本号 $version 不一致" }
+            Write-Host "发布版本 v$version"
+          } else {
+            Write-Host "非标签触发（$tag），跳过版本号一致性校验（当前 $version）"
+          }
 
       - name: Test
         run: dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj --configuration Release
