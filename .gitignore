@@ -37,6 +37,9 @@ crop*.png
 icon-candidates/
 app-preview.png
 app-preview-rounded.png
+# Icon build output (source of truth is QuickLauncher.Wpf/assets/icon.svg)
+QuickLauncher.Wpf/assets/icon-*.png
+shots/icon/
 
 # OS junk
 Thumbs.db

@@ -32,6 +32,8 @@ Quick_Launcher/
 ├── QuickLauncher.Wpf/      # WPF 项目（net10.0-windows）
 │   ├── QuickLauncher.Wpf.csproj
 │   ├── app.manifest        # 声明 Win11 支持（圆角 / 深色标题栏依赖它）
+│   ├── assets/icon.svg     # 应用图标的**唯一源文件**（手写矢量，透明底）
+│   ├── app.ico             # 由 tools/build-icon.ps1 从 icon.svg 生成（不要手改）
 │   ├── App.xaml / .cs      # 启动：中文区域 + 应用主题；--export-manifest（发布流程用）
 │   ├── MainWindow.xaml / .cs
 │   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3), AppSettings
@@ -48,7 +50,7 @@ Quick_Launcher/
 ├── installer/              # WiX 安装包工程（MSI）
 │   ├── QuickLauncher.wxs
 │   └── QuickLauncher.Installer.wixproj
-├── tools/                  # 开发辅助脚本（截图自检等）
+├── tools/                  # 开发辅助脚本（截图自检、图标构建等）
 ├── README.md               # 用户快速指南（英文）
 ├── README.zh-CN.md         # 用户快速指南（中文）
 ├── SECURITY.md             # 安全策略与数据流向说明
@@ -168,6 +170,28 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 - 透明度在**最前面**：`#0AFFFFFF` = 4% 白，`#2460CDFF` = 14% 强调色
 - 写反了（`#FFFFFF0A`）会变成不透明的荧光黄绿色——改配色时务必核对
+
+## 应用图标
+
+- **唯一源文件**：`QuickLauncher.Wpf/assets/icon.svg`（手写矢量，1024×1024，透明背景，**不要底板**）
+- **构建**：`powershell -ExecutionPolicy Bypass -File tools/build-icon.ps1`
+  - 产出 `QuickLauncher.Wpf/app.ico`（16/24/32/48/64/128/256 七种尺寸）
+  - 产出 `QuickLauncher.Wpf/assets/icon-N.png` 和 `shots/icon/preview-*.png`（本地预览，已 git 忽略）
+  - 依赖 ImageMagick（`magick`，自带 librsvg 渲染器）
+- **不要手改 app.ico**（二进制）——改 SVG 后重跑脚本
+- 图标语义（颜色与主题 token 同族）：
+
+  | 部件 | 颜色 | 含义 |
+  |---|---|---|
+  | 后板 + 左上凸耳（浅蓝） | `#8FDCFB → #2A8FE0` | 文件夹本体 |
+  | 前板（主蓝） | `#42AAEE → #0B5CA5` | 文件夹主体 |
+  | 品红 / 琥珀 tab | `#FFA3C4→#CB2F73` / `#FFDC80→#DE7F08` | 多个标签页；最右那个离加号最近 = 刚新建的 |
+  | 加号徽章 | `#6CC8F8 → #0E63BA` | 新增一个标签 |
+  | 锥形放射线 + 涟漪弧 | `#0F6CBD` | 「刚被点了一下」的动势 |
+
+- 图标用了 SVG 里的 `xlink:href`（不是 SVG2 的 `href`）——librsvg 2.40 不认 `href`
+- 改完图标要跑一次 `dotnet build QuickLauncher.sln -c Release`（`ApplicationIcon` 变了，exe 图标才更新）
+- 标题栏图标由 `MainWindow.LoadIcon()` 从 `BaseDirectory/app.ico` 运行时加载
 
 ## 改配置
 
