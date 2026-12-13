@@ -50,8 +50,11 @@ jobs:
           dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --output publish
           Remove-Item -Force -ErrorAction SilentlyContinue publish\folders.json
           Remove-Item -Force -ErrorAction SilentlyContinue publish\*.pdb
-          & publish\QuickLauncher.exe --export-manifest publish
-          if ($LASTEXITCODE -ne 0) { throw "生成 app 清单失败" }
+          $exe = (Resolve-Path "publish\QuickLauncher.exe").Path
+          $dir = (Resolve-Path "publish").Path
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--export-manifest", $dir) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "生成 app 清单失败（退出码 $($proc.ExitCode)）" }
+          if (-not (Test-Path publish\app-manifest.json)) { throw "app-manifest.json 没生成" }
           dotnet build installer/QuickLauncher.Installer.wixproj --configuration Release --output installer\out
 
       # 增量包也要能打出来（客户端靠它做增量更新）

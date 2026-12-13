@@ -83,8 +83,12 @@ jobs:
       - name: 生成 app 清单
         shell: pwsh
         run: |
-          & publish\QuickLauncher.exe --export-manifest publish
-          if ($LASTEXITCODE -ne 0) { throw "生成 app 清单失败" }
+          # 注意：这是 GUI 程序（WinExe），PowerShell 直接 & 不会等它退出，
+          # 必须用 Start-Process -Wait，否则文件还没写出来就检查了。
+          $exe = (Resolve-Path "publish\QuickLauncher.exe").Path
+          $dir = (Resolve-Path "publish").Path
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--export-manifest", $dir) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "生成 app 清单失败（退出码 $($proc.ExitCode)）" }
           if (-not (Test-Path publish\app-manifest.json)) { throw "app-manifest.json 没生成" }
           Get-Content publish\app-manifest.json -Raw
 
