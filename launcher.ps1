@@ -166,6 +166,24 @@ $paths = @(
     } | Where-Object { $_ -and $_.Trim().Length -gt 0 }
 )
 
+# Expand %USERPROFILE% etc. and fix the legacy "YourName" placeholder.
+# Keep in sync with PathExpander (C#) - the shipped template uses %USERPROFILE%
+# so a fresh clone works for whoever runs it.
+$profile = [Environment]::GetFolderPath('UserProfile')
+$paths = @($paths | ForEach-Object {
+    $p = [System.Environment]::ExpandEnvironmentVariables($_.Trim())
+    if ($profile) {
+        $p = [regex]::Replace($p, '(?<drive>[A-Za-z]:)?\\Users\\YourName', {
+            param($m)
+            $drive = $m.Groups['drive'].Value
+            if (-not $drive) { return $profile }
+            if ($profile.StartsWith($drive, [System.StringComparison]::OrdinalIgnoreCase)) { return $profile }
+            return $drive + '\Users\' + [Environment]::UserName
+        }, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    }
+    $p
+})
+
 if ($paths.Count -eq 0) {
     Log "[WARN] No folder paths found in config"
     return

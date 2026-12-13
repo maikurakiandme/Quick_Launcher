@@ -12,15 +12,20 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ================= 字体与字阶 ================= -->
-    <FontFamily x:Key="ContentFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
-    <FontFamily x:Key="DisplayFontFamily">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <!-- 字体栈：拉丁字形走 Segoe UI Variable（Win10 自动回落 Segoe UI），
+         中文走 Microsoft YaHei UI（Win11 中文系统默认 UI 字体）。
+         写全回落链，避免中文落到随机的系统兜底字体上——那才是「不像系统字体」的根因。 -->
+    <FontFamily x:Key="ContentFontFamily">Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFontFamily">Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI</FontFamily>
+    <!-- 图标字体：Segoe Fluent Icons（Win10 21H2+ 自带），系统图标库，不引第三方 -->
+    <FontFamily x:Key="IconFontFamily">Segoe Fluent Icons</FontFamily>
 
     <Style x:Key="FluentDisplayText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
         <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
     </Style>
 
     <Style x:Key="FluentTitleText" TargetType="TextBlock">
@@ -28,7 +33,7 @@
         <Setter Property="FontSize" Value="20" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
     </Style>
 
     <Style x:Key="FluentSubtitleText" TargetType="TextBlock">
@@ -55,6 +60,20 @@
         <Setter Property="FontFamily" Value="{StaticResource ContentFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ================= 图标 ================= -->
+    <!-- Segoe Fluent Icons 字形。不写死 Foreground：让它继承按钮的 Foreground，
+         这样强调按钮上的图标会自动变成 AccentTextColor，跟文字同色。 -->
+    <Style x:Key="FluentIcon" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource IconFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+    </Style>
+
+    <Style x:Key="FluentIconLarge" TargetType="TextBlock" BasedOn="{StaticResource FluentIcon}">
+        <Setter Property="FontSize" Value="16" />
     </Style>
 
     <!-- ================= 焦点视觉 ================= -->
@@ -188,6 +207,16 @@
         </Setter>
     </Style>
 
+    <!-- 图标按钮：只有图标，没有文字（配合 ToolTip） -->
+    <Style x:Key="FluentIconButton" TargetType="Button" BasedOn="{StaticResource FluentSubtleButton}">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <!-- ================= 下拉框 ================= -->
     <Style x:Key="FluentComboBoxItem" TargetType="ComboBoxItem">
         <Setter Property="FontFamily" Value="{StaticResource ContentFontFamily}" />
@@ -198,7 +227,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
                     <Border x:Name="Root" Background="Transparent" CornerRadius="4" Margin="4,1"
-                            Padding="{TemplateBinding Padding}">
+                            Padding="{TemplateBinding Padding}"
+                            TextElement.Foreground="{TemplateBinding Foreground}">
                         <ContentPresenter
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -209,8 +239,7 @@
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource SubtleFillColorDefaultBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                            <Setter Property="Foreground" Value="{DynamicResource AccentTextColorBrush}" />
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource AccentFillColorSoftBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -259,8 +288,8 @@
                                             <ContentPresenter Grid.Column="0"
                                                               Margin="{TemplateBinding Padding}"
                                                               VerticalAlignment="Center"
-                                                              Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                              ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              Content="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              ContentTemplate="{Binding ItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                               ContentStringFormat="{Binding ItemStringFormat, RelativeSource={RelativeSource AncestorType=ComboBox}}" />
                                             <Path Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center"
                                                   Data="M 0 0 L 5 5 L 10 0"

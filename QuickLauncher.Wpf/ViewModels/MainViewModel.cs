@@ -16,6 +16,7 @@ using Microsoft.Win32;
 using QuickLauncher.Wpf.Localization;
 using QuickLauncher.Wpf.Models;
 using QuickLauncher.Wpf.Services;
+using QuickLauncher.Wpf.Views;
 
 namespace QuickLauncher.Wpf.ViewModels;
 
@@ -72,8 +73,20 @@ public sealed class MainViewModel : ObservableObject
     // DataGrid binds to this - proxy that points to ActiveGroup.Folders
     public ObservableCollection<FolderItem> Folders { get; } = new();
 
-    /// <summary>Absolute path of the config file in use - shown in the UI.</summary>
-    public string ConfigPathText { get; }
+    /// <summary>
+    /// 当前分组能不能重命名。
+    ///
+    /// 默认分组（名字是「默认」）不允许重命名——它是程序自带的锚点，
+    /// 改名后用户就找不到「回到默认配置」的入口了。
+    /// </summary>
+    public bool CanRenameGroup => ActiveGroup != null && !IsDefaultGroup(ActiveGroup);
+
+    /// <summary>重命名按钮的悬浮提示。</summary>
+    public string RenameGroupToolTip => CanRenameGroup ? Strings.TipRenameGroup : Strings.TipDefaultGroup;
+
+    /// <summary>是否为内置的默认分组。</summary>
+    public static bool IsDefaultGroup(FolderGroup group)
+        => string.Equals(group.Name, Strings.DefaultGroupName, StringComparison.Ordinal);
 
     /// <summary>当前选中的文件夹（工具栏按钮通过它取操作对象）。</summary>
     private FolderItem? _selectedFolder;
@@ -102,6 +115,8 @@ public sealed class MainViewModel : ObservableObject
             if (SetField(ref _activeGroup, value))
             {
                 SyncFoldersProxy();
+                Raise(nameof(CanRenameGroup));
+                Raise(nameof(RenameGroupToolTip));
                 RaiseCanExecuteChangedForFolderCommands();
             }
         }
@@ -152,7 +167,6 @@ public sealed class MainViewModel : ObservableObject
         _configPath = configPath ?? ResolveConfigPath(AppContext.BaseDirectory);
         _groupChangedHandler = (_, _) => Status = Strings.StatusGroupModified;
 
-        ConfigPathText = $"{Strings.ConfigPrefix}：{_configPath}";
         VersionText = AppVersion.Text;
 
         AddCommand        = new RelayCommand(_ => AddFolder(),      _ => !IsBusy && ActiveGroup != null);
@@ -163,7 +177,7 @@ public sealed class MainViewModel : ObservableObject
         LaunchCommand     = new RelayCommand(async _ => await LaunchAsync(), _ => ActiveGroup != null && ActiveGroup.Folders.Count > 0 && !IsBusy);
         AddGroupCommand   = new RelayCommand(_ => AddGroup(), _ => !IsBusy);
         RemoveGroupCommand = new RelayCommand(_ => RemoveGroup(), _ => !IsBusy && ActiveGroup != null);
-        RenameGroupCommand = new RelayCommand(_ => RenameGroup(), _ => !IsBusy && ActiveGroup != null);
+        RenameGroupCommand = new RelayCommand(_ => RenameGroup(), _ => !IsBusy && CanRenameGroup);
         StopCommand       = new RelayCommand(_ => Stop(), _ => IsBusy);
 
         // Keep Folders proxy in sync with ActiveGroup.Folders changes
@@ -206,10 +220,17 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!File.Exists(_configPath))
             {
-                Status = Strings.StatusNoConfig;
+                // 第一次运行：没有配置文件，直接按当前用户的真实目录生成默认分组，
+                // 不再给用户看 YourName 这种不存在的占位路径。
+                SeedDefaultGroup();
+                Status = Strings.StatusSeeded;
                 return;
             }
             var json = File.ReadAllText(_configPath);
+
+            // 用的是随程序发布的模板？里面的路径可能对不上当前用户（重定向 / 占位符）。
+            bool usingTemplate = Path.GetFileName(_configPath)
+                .Equals(ExampleFileName, StringComparison.OrdinalIgnoreCase);
 
             // Detect schema: v3 has "groups", v2 has top-level "folders"
             using var doc = JsonDocument.Parse(json);
@@ -239,7 +260,7 @@ public sealed class MainViewModel : ObservableObject
                 // v2 schema - single anonymous group. FolderItemConverter makes
                 // this accept both plain strings and { "path": ... } objects.
                 var legacy = JsonSerializer.Deserialize<LegacyFoldersConfig>(json, JsonReadOpts);
-                var group = new FolderGroup { Name = "默认" };
+                var group = new FolderGroup { Name = Strings.DefaultGroupName };
                 foreach (var f in legacy?.Folders ?? new List<FolderItem>())
                 {
                     if (!string.IsNullOrWhiteSpace(f.Path))
@@ -255,6 +276,17 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
 
+            ExpandPaths();
+
+            if (usingTemplate)
+            {
+                // 模板里的路径在当前机器上不存在（OneDrive 重定向 / 占位符）：
+                // 丢掉它们，全空了就用当前用户的真实目录兜底。
+                RemoveMissingPaths();
+                if (ActiveGroup is null || ActiveGroup.Folders.Count == 0)
+                    SeedDefaultGroup();
+            }
+
             if (ActiveGroup != null)
                 Status = Strings.Fmt(Strings.StatusLoaded, Groups.Count, ActiveGroup.Name, ActiveGroup.Folders.Count);
             else
@@ -264,6 +296,55 @@ public sealed class MainViewModel : ObservableObject
         {
             Status = Strings.Fmt(Strings.StatusLoadFailed, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// 首次运行时生成默认分组（桌面 / 文档 / 下载，取当前用户真实存在的目录）。
+    /// </summary>
+    private void SeedDefaultGroup()
+    {
+        UntrackGroups();
+        Groups.Clear();
+
+        var group = new FolderGroup { Name = Strings.DefaultGroupName };
+        foreach (var path in DefaultFolders.Resolve())
+            group.Folders.Add(new FolderItem { Path = path });
+
+        TrackGroup(group);
+        Groups.Add(group);
+        ActiveGroup = group;
+    }
+
+    /// <summary>
+    /// 把配置里的路径展开（%USERPROFILE% 变量、旧模板的 YourName 占位符）。
+    /// 展开后列表里显示、启动时用的都是真实路径。
+    /// </summary>
+    private void ExpandPaths()
+    {
+        foreach (var group in Groups)
+        {
+            foreach (var folder in group.Folders)
+            {
+                folder.Path = PathExpander.Expand(folder.Path);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 丢掉指向不存在目录的路径（只在读模板时用）。
+    /// </summary>
+    private void RemoveMissingPaths()
+    {
+        foreach (var group in Groups)
+        {
+            for (int i = group.Folders.Count - 1; i >= 0; i--)
+            {
+                var path = group.Folders[i].Path;
+                if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+                    group.Folders.RemoveAt(i);
+            }
+        }
+        SyncFoldersProxy();
     }
 
     /// <summary>v2 (legacy) shape: a flat list of folders.</summary>
@@ -384,7 +465,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void AddGroup()
     {
-        var name = PromptForInput(Strings.DlgNewGroupPrompt, Strings.DlgNewGroupTitle);
+        var name = DialogHelper.ShowInput(Strings.DlgNewGroupTitle, Strings.DlgNewGroupMessage);
         if (string.IsNullOrWhiteSpace(name)) return;
         if (Groups.Any(g => g.Name == name))
         {
@@ -407,12 +488,11 @@ public sealed class MainViewModel : ObservableObject
             Status = Strings.StatusCannotRemoveLast;
             return;
         }
-        var result = System.Windows.MessageBox.Show(
-            Strings.Fmt(Strings.DlgRemoveGroupConfirm, name, ActiveGroup.Folders.Count),
+        var result = DialogHelper.ShowConfirm(
             Strings.DlgRemoveGroupTitle,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+            Strings.Fmt(Strings.DlgRemoveGroupConfirm, name, ActiveGroup.Folders.Count),
+            Strings.DlgDeleteConfirm);
+        if (!result) return;
         var idx = Groups.IndexOf(ActiveGroup);
         Groups.Remove(ActiveGroup);
         ActiveGroup = Groups[Math.Max(0, idx - 1)];
@@ -422,9 +502,17 @@ public sealed class MainViewModel : ObservableObject
     private void RenameGroup()
     {
         if (ActiveGroup == null) return;
-        var newName = PromptForInput(
-            Strings.Fmt("将「{0}」重命名为：", ActiveGroup.Name),
+
+        // 默认分组是内置的，不允许重命名。
+        if (IsDefaultGroup(ActiveGroup))
+        {
+            Status = Strings.StatusDefaultGroupNotRenamable;
+            return;
+        }
+
+        var newName = DialogHelper.ShowInput(
             Strings.DlgRenameGroupTitle,
+            Strings.Fmt(Strings.DlgRenameGroupMessage, ActiveGroup.Name),
             ActiveGroup.Name);
         if (string.IsNullOrWhiteSpace(newName) || newName == ActiveGroup.Name) return;
         if (Groups.Any(g => g.Name == newName))
@@ -435,12 +523,6 @@ public sealed class MainViewModel : ObservableObject
         var oldName = ActiveGroup.Name;
         ActiveGroup.Name = newName;
         Status = Strings.Fmt(Strings.StatusRenamed, oldName, newName);
-    }
-
-    private string? PromptForInput(string message, string title, string defaultValue = "")
-    {
-        // Simple input dialog using Microsoft.VisualBasic.Interaction.InputBox
-        return Microsoft.VisualBasic.Interaction.InputBox(message, title, defaultValue);
     }
 
     private async Task LaunchAsync()

@@ -1,0 +1,42 @@
+<Window x:Class="QuickLauncher.Wpf.Views.TextInputDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:QuickLauncher.Wpf.Localization"
+        Title="{x:Static loc:Strings.DlgNewGroupTitle}"
+        Width="420"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource LayerBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        FontFamily="{StaticResource ContentFontFamily}"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True">
+    <Grid Margin="24,20,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TitleTextBlock" Grid.Row="0" Style="{StaticResource FluentTitleText}" TextWrapping="Wrap" />
+
+        <TextBlock x:Name="MessageTextBlock" Grid.Row="1" Style="{StaticResource FluentBodyText}"
+                   Margin="0,8,0,0" TextWrapping="Wrap" />
+
+        <TextBox x:Name="InputBox" Grid.Row="2" Style="{StaticResource FluentTextBox}"
+                 Margin="0,16,0,0" MinHeight="36" />
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="{x:Static loc:Strings.DlgCancel}"
+                    Style="{StaticResource FluentStandardButton}"
+                    IsCancel="True" MinWidth="88" Margin="0,0,8,0" />
+            <Button Content="{x:Static loc:Strings.DlgOk}"
+                    x:Name="OkButton"
+                    Style="{StaticResource FluentAccentButton}"
+                    IsDefault="True" MinWidth="88" Click="OnOkClick" />
+        </StackPanel>
+    </Grid>
+</Window>

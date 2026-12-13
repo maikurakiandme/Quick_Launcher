@@ -7,7 +7,7 @@
 - **目标**：双击 exe / run.bat，1 个 explorer 窗口 + N 个 Tab，每个 Tab 一个预设文件夹
 - **用户**：自己用
 - **形态**：
-  - **WPF 入口**（推荐，v1.1.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
+  - **WPF 入口**（推荐，v1.2.0）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
   - **安装包**（推荐给普通用户）：`installer/` 下的 MSI，双击安装，免管理员权限，支持应用内静默升级
   - **PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，功能与 WPF 一致（1:1）
 - **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
@@ -17,7 +17,7 @@
 ```
 Quick_Launcher/
 ├── folders.json            # 本地个人配置（v3 schema）——已 git 忽略，不入库
-├── folders.example.json    # 配置模板（入库）：新克隆的起点，含占位路径
+├── folders.example.json    # 配置模板（入库）：用 %USERPROFILE% 变量，读取时自动展开
 ├── settings.json           # 本地个人设置（主题等）——已 git 忽略，不入库
 ├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删；已升级读 v3 schema）
 ├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
@@ -36,9 +36,11 @@ Quick_Launcher/
 │   ├── MainWindow.xaml / .cs
 │   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3), AppSettings
 │   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher, PathRules,
-│   │                       #   SettingsService, UpdateService, DwmHelper, ConfigLocator, AppVersion
+│   │                       #   SettingsService, UpdateService, DwmHelper, ConfigLocator, AppVersion,
+│   │                       #   PathExpander（%变量% 展开）、DefaultFolders（首次运行生成默认目录）
 │   ├── Theme/              # Fluent 设计系统：Colors.Light/Dark.xaml, Controls.xaml, ThemeManager.cs
-│   ├── Views/              # SettingsWindow.xaml / .cs（设置面板）
+│   ├── Views/              # SettingsWindow.xaml / .cs（设置面板），
+│   │                       #   TextInputDialog / ConfirmDialog / DialogHelper（Fluent 对话框）
 │   ├── ViewModels/         # ObservableObject, RelayCommand, MainViewModel, SettingsViewModel
 │   └── Localization/       # Strings.cs（全部界面文案）
 ├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则 / 设置 / 更新 / 窗口冒烟）
@@ -100,9 +102,13 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 ### 2. 字体与字阶
 
-- 字体：`Segoe UI Variable Text`（正文）/ `Segoe UI Variable Display`（标题），Win10 自动回落 Segoe UI
+- 字体栈（`Theme/Controls.xaml`）：`Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI`（正文）
+  / `Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI`（标题）
+  —— 拉丁字形走 Segoe UI Variable，**中文必须显式回落 Microsoft YaHei UI**；
+  不写回落链的话中文会落到随机的系统兜底字体，这就是“看着不像系统字体”的根因
 - 字阶（`Theme/Controls.xaml` 里的样式）：Display 28 / Title 20 / Subtitle 16 / Body 14 / Caption 12
 - **不要自己写 `FontSize`**，用 `Style="{StaticResource FluentTitleText}"` 这类样式
+- 窗口上设 `TextOptions.TextFormattingMode="Display"`（ClearType），跟原生应用一致
 
 ### 3. 形状与间距
 
@@ -123,7 +129,18 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 | 卡片 | `FluentCard` |
 | 链接按钮 | `FluentLinkButton` |
 | 进度条 | `FluentProgressBar` |
+| 图标文字 | `FluentIcon` / `FluentIconLarge`（Segoe Fluent Icons 字形） |
+| 图标按钮 | `FluentIconButton`（32×32，只有图标，配 ToolTip） |
 | 文本 | `FluentTitleText` / `FluentSubtitleText` / `FluentBodyText` / `FluentStrongBodyText` / `FluentCaptionText` |
+
+### 4.1 图标
+
+- 图标字体用系统自带的 **Segoe Fluent Icons**（`IconFontFamily`），**不要引第三方图标库**
+- 常用字形：设置 `E713`、新增 `E710`、编辑/重命名 `E70F`、删除 `E74D`、保存 `E74E`、
+  播放 `E768`、停止 `E71A`、上箭头 `E70E`、下箭头 `E70D`、同步 `E895`
+- 图标文字用 `Style="{StaticResource FluentIcon}"`，**不要写死 `Foreground`**——
+  让它继承按钮的文字色（强调按钮上的图标自动变强调色上的文字色）
+- 列表行里的文件夹图标用矢量 `Path`（不要用字符 Emoji，会被渲染成彩色）
 
 ### 5. 主题切换
 
@@ -134,15 +151,36 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ### 6. 文案：全中文，且集中在 `Localization/Strings.cs`
 
 - **所有**界面文字（按钮、状态栏、弹窗、错误提示）都从 `Strings` 取，不要把中文散落在 XAML 和代码里
+- XAML 里用 `{x:Static loc:Strings.XXX}` 引用（需加 `xmlns:loc="clr-namespace:QuickLauncher.Wpf.Localization"`）
 - 以后要加英文 / 其他语言，只改这一个文件
+- **产品名固定叫 `Quick Launcher`，不翻译**（`Strings.AppTitle`）；界面其它文案保持中文
+
+### 7. 对话框：必须用本应用风格的，不要用系统弹窗
+
+- 输入类 → `DialogHelper.ShowInput(...)`（`Views/TextInputDialog`）
+- 确认类 → `DialogHelper.ShowConfirm(...)`（`Views/ConfirmDialog`）
+- **不要用** `System.Windows.MessageBox` / `Microsoft.VisualBasic.Interaction.InputBox`：
+  它们是 WinForms 系统弹窗，不跟随主题、深色模式下是亮色、圆角与字号都不一致
+- `OpenFolderDialog`（选文件夹）是 Win11 原生对话框，可以直接用
+
+### 8. 颜色透明度：8 位颜色是 `#AARRGGBB`
+
+- 透明度在**最前面**：`#0AFFFFFF` = 4% 白，`#2460CDFF` = 14% 强调色
+- 写反了（`#FFFFFF0A`）会变成不透明的荧光黄绿色——改配色时务必核对
 
 ## 改配置
 
 **改本地的 [folders.json](folders.json)**——v3 格式（多组）：
 
 > `folders.json` 是个人配置，**已 git 忽略**（不入库）；仓库里只保留模板 `folders.example.json`。
-> 新克隆后先 `copy folders.example.json folders.json` 再改成自己的路径。
-> 找不到 `folders.json` 时，程序会回退读 `folders.example.json`（C# 与 PS 行为一致）；此时点 Save 不会覆盖模板，而是写到同目录的 `folders.json`。
+> 新克隆后先 `copy folders.example.json folders.json` 再改成自己的路径（**可选**）。
+> 找不到 `folders.json` 时：
+> - 程序会按当前用户**真实存在**的目录（桌面 / 文档 / 下载）生成一个「默认」分组（`DefaultFolders`），
+>   不会出现打不开的占位路径；
+> - 找到 `folders.example.json` 时，里面的 `%USERPROFILE%` 会被展开（`PathExpander`），
+>   展开后不存在的路径会被丢弃，剩下空的就用真实目录兜底；
+> - 此时点 Save 不会覆盖模板，而是写到同目录的 `folders.json`。
+> - C# 与 PS 两边行为一致（PS 里同样展开 `%变量%` 与 `YourName` 占位符）。
 
 ```json
 {
@@ -150,8 +188,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
     {
       "name": "默认",
       "folders": [
-        { "path": "C:\\Users\\YourName\\Desktop" },
-        { "path": "C:\\Users\\YourName\\Documents" }
+        { "path": "%USERPROFILE%\\Desktop" },
+        { "path": "%USERPROFILE%\\Documents" }
       ]
     },
     {
@@ -173,7 +211,10 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **`activeGroup`**：当前活动的组名（v1.0 PS 启动时按这个名字找组；找不到 fallback 到第一组）
 - **向后兼容**：旧 v2 格式 `{ "folders": [...] }` 仍能读——WPF 自动包装为 "默认" 组；v1.0 PS 用 v2 fallback 分支
 - **路径不存在** → 跳过（控制台会显示 [MISS]）
+- **路径里可以写 `%USERPROFILE%` 等环境变量**，读取时展开（C# `PathExpander` / PS 同逻辑）
 - 在 WPF app 里增/删/重命名组更直观：直接 UI 操作 → Save
+- **「默认」分组不允许重命名**（`MainViewModel.IsDefaultGroup`）：它是内置锚点，
+  重命名按钮直接置灰，悬浮提示写明原因
 
 **v2 旧格式**（仍可读，不推荐长期用）：
 ```json
@@ -241,6 +282,10 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **主题资源必须用 pack URI 加载**（`ThemeManager.PackUri`）——相对路径会按「入口程序集」解析，测试宿主里会找不到资源
 - **不要开 Mica 背景**——WPF 透明窗口（`Background=Transparent`）上画圆角卡片会有 1px 白边渲染瑕疵（深色主题下非常明显）。用 Fluent 分层纯色背景 + DWM 圆角 + 沉浸式深色标题栏（`DwmHelper`）
 - **DWM 圆角 / 深色标题栏依赖 `app.manifest`** 里的 `supportedOS` 声明，别删
+- **不要用 `MessageBox` / `Interaction.InputBox`**——改用 `DialogHelper.ShowInput / ShowConfirm`（本应用风格的 Fluent 对话框）。系统弹窗不跟随主题，深色下是亮色，跟界面格格不入
+- **ComboBox 的 ItemTemplate 里必须显式写 `Foreground`**——ComboBox 关闭状态下展示的内容**不会**继承 ComboBox 的 Foreground（深色主题下会变黑字）
+- **8 位颜色是 `#AARRGGBB`**（透明度在最前）——写反了会得到荧光黄绿色
+- **界面文案一律从 `Strings` 取**（XAML 用 `{x:Static loc:Strings.XXX}`）——不要在 XAML 里硬编码中文
 - **WinForms + WPF 混用的歧义**：`Application` / `Clipboard` / `MessageBox` / `Brush` 都可能歧义，用完全限定名或别名（见文末）
 
 ## 故障排查
@@ -255,13 +300,15 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 | **界面启动就崩：'#FFxxxxxx' 不是 'BorderBrush' 的有效值** | 控件模板里的 DynamicResource 指向了 **Color 而不是 Brush**（或 key 拼错） | 模板里只允许用 `...Brush` 结尾的 key；改完必须跑 `WindowSmokeTests`（会强制布局，能抓出这类错） |
 | **深色主题下卡片四周有 1px 白边** | WPF 透明窗口 + 圆角卡片的渲染瑕疵 | 已改用纯色背景（不开 Mica）；不要回退到 `Background=Transparent` |
 | 主题切换后控件没换色 | 模板里用了 StaticResource 引用颜色 | 改成 `{DynamicResource XxxBrush}` |
+| **深色模式下 ComboBox 里的字变成黑字** | ComboBox **关闭状态**下展示的内容不继承 ComboBox 的 Foreground（ItemTemplate 里的 TextBlock 拿到的是默认黑） | ItemTemplate 里显式写 `Foreground="{DynamicResource TextFillColorPrimaryBrush}"`；别指望继承 |
+| **深色模式下选中行 / 悬停底色变成荧光黄绿** | 8 位颜色写成了 `#RRGGBBAA`，实际 XAML 是 `#AARRGGBB` | 改成 `#0AFFFFFF`（4% 白）/ `#2460CDFF`（14% 强调色） |
 | 弹窗一闪而过（PowerShell 入口） | 双击了 `launcher.ps1` 而不是 `run.bat` | 双击 `run.bat` |
 | 开了多个独立窗口，Tab 没合并 | 第一个 explorer 还没加载完，SendKeys 路由错 | 重新跑一次（explorer 已常驻，速度会快） |
 | Tab 路径里 `\` 变 `、` | 中文输入法拦截 | launcher 已用剪贴板粘贴绕过；如果还出现，临时切到英文输入法再跑 |
 | 某个路径 [MISS] 跳过 | 路径不存在或拼错 | 检查 `folders.json` 里的拼写、盘符是否存在 |
 | 完全没动 | explorer 卡死 / 启动失败 | 看 `launcher.log` 末尾的 `[ERROR]` 行；按 Ctrl+Shift+Esc 看 explorer 进程 |
 | v1.0 PS 读 v3 时只跑一个组 | `activeGroup` 名字拼错 / 组里没 folders | 检查 `folders.json` 的 `activeGroup` 字段 |
-| 新克隆后启动，路径全是 `C:\Users\YourName\...` / 显示 0 个组 | 没有个人 `folders.json`，读的是模板 `folders.example.json` | `copy folders.example.json folders.json` 后改成自己的路径（模板占位路径不存在会被跳过） |
+| 新克隆后启动，路径显示 `C:\Users\YourName\...` / 列表是空的 | 没有个人 `folders.json`，读的是模板 `folders.example.json` | 已修：读模板时展开 `%USERPROFILE%`、丢弃不存在的路径，并用当前用户真实目录兜底；仍不对就 `copy folders.example.json folders.json` 改路径 |
 | Tab 开到了别的资源管理器窗口 | 旧逻辑取的是枚举到的第一个 CabinetWClass 窗口 | 已修：启动前快照已有窗口，优先选新建的 hwnd；仍不对就关掉其他窗口再跑 |
 | 用户的复制内容（文件/图片）没了 | 旧逻辑只快照剪贴板文本 | 已修：全格式快照 + 恢复；空剪贴板则恢复为空而不是留下路径 |
 | 配置写坏了 / 丢了 | 旧逻辑直写文件 | 已修：原子写入 + `folders.json.bak` 备份 |
@@ -314,7 +361,12 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 1. **C# 改动必须和 `launcher.ps1` 1:1 保持一致**——ExplorerLauncher.cs 是 PS 脚本的翻译，改一个必须同步改另一个
 2. 改完跑 `dotnet build QuickLauncher.sln -c Release`（0 警告）+ `dotnet test` 验证
 3. **界面改动必须看截图**：`powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png`，
-   深浅两套主题都要看（改 `settings.json` 里的 `theme`）
+   深浅两套主题都要看（改 `settings.json` 里的 `theme`）。
+   常用参数：
+   - `-OpenSettings`：点开设置面板并截它（靠 `AutomationProperties.AutomationId` 定位按钮）
+   - `-Click <AutomationId>`：点任意按钮后截弹出的窗口（新建 / 删除分组等对话框）
+   - `-ExpandCombo`：展开下拉框，检查选中项配色
+   - 脚本里**只能用 ASCII**（PowerShell 5.1 按 ANSI 读 .ps1，中文会解析失败）
 4. F5 跑一遍，**至少**：
    - Add 一个新文件夹 → Save → 退出 → 重启 → 数据还在
    - Launch 按钮产生 1 个窗口 + N 个 Tab（剪贴板原内容被恢复）

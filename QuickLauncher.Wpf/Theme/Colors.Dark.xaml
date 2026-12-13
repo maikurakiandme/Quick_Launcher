@@ -40,10 +40,12 @@
     <Color x:Key="WarningTextColor">#FCE100</Color>
     <Color x:Key="ErrorTextColor">#FF99A4</Color>
 
-    <!-- ===== 分隔与弱填充 ===== -->
+    <!-- ===== 分隔与弱填充 =====
+         注意：8 位颜色是 #AARRGGBB，透明度在最前面。
+         SubtleFill = 4% 白/黑，AccentFillColorSoft = 14% 强调色。 -->
     <Color x:Key="DividerStrokeColorDefault">#383838</Color>
-    <Color x:Key="SubtleFillColorDefault">#FFFFFF0A</Color>
-    <Color x:Key="AccentFillColorSoft">#60CDFF24</Color>
+    <Color x:Key="SubtleFillColorDefault">#0AFFFFFF</Color>
+    <Color x:Key="AccentFillColorSoft">#2460CDFF</Color>
 
     <!-- ===== 画刷 ===== -->
     <SolidColorBrush x:Key="ApplicationBackgroundBrush" Color="{StaticResource SolidBackgroundFillColorBase}" />

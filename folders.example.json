@@ -3,9 +3,9 @@
     {
       "name": "默认",
       "folders": [
-        { "path": "C:\\Users\\YourName\\Desktop" },
-        { "path": "C:\\Users\\YourName\\Documents" },
-        { "path": "C:\\Users\\YourName\\Downloads" }
+        { "path": "%USERPROFILE%\\Desktop" },
+        { "path": "%USERPROFILE%\\Documents" },
+        { "path": "%USERPROFILE%\\Downloads" }
       ]
     }
   ],

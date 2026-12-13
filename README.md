@@ -76,7 +76,7 @@ Clone the repository and double-click **run.bat**. It reads the same config file
 The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
 - **Groups** - switch between "默认 / 工作 / ..." in the top right; each group keeps
-  its own folder list
+  its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
 - **启动** (Launch) - opens every folder of the current group as Explorer tabs
 - **设置** (Settings, gear icon in the top right):
@@ -98,12 +98,14 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
 | File | In the repo? | Purpose |
 |---|---|---|
-| `folders.example.json` | yes | Template with placeholder paths |
+| `folders.example.json` | yes | Template using `%USERPROFILE%` placeholders |
 | `folders.json` | **no** (git ignored) | **Your** folder configuration |
 | `settings.json` | **no** (git ignored) | Theme and app settings |
 
-Copy the template and edit it. Without a `folders.json` the app falls back to the
-template - the placeholder paths are simply skipped.
+No `folders.json`? The app creates a **默认** group for you from the folders that
+really exist on your machine (Desktop / Documents / Downloads) - no dead
+placeholder paths. The template's `%USERPROFILE%` variables are expanded at load
+time, so it also just works out of the box.
 
 ### Format (v3, multiple groups)
 

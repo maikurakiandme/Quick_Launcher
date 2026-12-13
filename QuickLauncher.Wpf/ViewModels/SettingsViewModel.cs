@@ -11,6 +11,7 @@ using QuickLauncher.Wpf.Localization;
 using QuickLauncher.Wpf.Models;
 using QuickLauncher.Wpf.Services;
 using QuickLauncher.Wpf.Theme;
+using QuickLauncher.Wpf.Views;
 using Application = System.Windows.Application;
 
 namespace QuickLauncher.Wpf.ViewModels;
@@ -244,12 +245,11 @@ public sealed class SettingsViewModel : ObservableObject
 
             UpdateStatusText = Strings.UpdateVerified;
 
-            var answer = System.Windows.MessageBox.Show(
-                Strings.Fmt(Strings.UpdateConfirmInstall, release.TagName),
+            var answer = DialogHelper.ShowConfirm(
                 Strings.SectionAbout,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-            if (answer != MessageBoxResult.Yes) return;
+                Strings.Fmt(Strings.UpdateConfirmInstall, release.TagName),
+                Strings.DlgOk);
+            if (!answer) return;
 
             UpdateStatusText = Strings.Fmt(Strings.UpdateInstalling, release.TagName);
 
