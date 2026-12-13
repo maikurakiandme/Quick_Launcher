@@ -138,15 +138,17 @@ try {
 """;
 
     /// <summary>
-    /// 助手脚本的公共命令行前缀。
+    /// 启动 PowerShell 助手时必须加的开关：
     ///
-    /// <b>-ExecutionPolicy Bypass 不能少</b>：Windows 的 PowerShell 执行策略默认是
+    /// <b>-ExecutionPolicy Bypass</b>：Windows 的 PowerShell 执行策略默认是
     /// Restricted，会直接拦掉 .ps1 脚本（报“在此系统上禁止运行脚本”），
     /// 助手进程秒退 → 主程序退出但文件一个没换 → 用户看到“版本没变”。
     /// 命令行上的 Bypass 只影响这一个会话，不会改动系统设置。
+    ///
+    /// <b>-NonInteractive</b>：助手不能等用户输入。
     /// </summary>
-    private const string PowerShellPrefix =
-        "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ";
+    private static readonly string[] PowerShellFlags =
+        { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden" };
 
     /// <summary>
     /// 起一个助手进程执行替换。返回结果文件路径（应用下次启动时读它）。
@@ -181,24 +183,30 @@ try {
         // 上一次的结果先清掉，免得把旧结果当成本次的
         try { if (File.Exists(resolvedResultPath)) File.Delete(resolvedResultPath); } catch { /* best effort */ }
 
-        var args = new StringBuilder()
-            .Append(PowerShellPrefix).Append('"').Append(scriptPath).Append('"')
-            .Append(" -WaitPid ").Append(waitPid)
-            .Append(" -SourceDir \"").Append(plan.SourceDir).Append('"')
-            .Append(" -TargetDir \"").Append(plan.TargetDir).Append('"')
-            .Append(" -Files \"").Append(string.Join(';', plan.Files)).Append('"')
-            .Append(" -ExePath \"").Append(plan.ExePath).Append('"')
-            .Append(" -ResultPath \"").Append(resolvedResultPath).Append('"')
-            .Append(" -StartedPath \"").Append(startedPath).Append('"')
-            .ToString();
+        var args = new List<string>(PowerShellFlags)
+        {
+            "-File", scriptPath,
+            "-WaitPid", waitPid.ToString(),
+            "-SourceDir", plan.SourceDir,
+            "-TargetDir", plan.TargetDir,
+            "-Files", string.Join(';', plan.Files),
+            "-ExePath", plan.ExePath,
+            "-ResultPath", resolvedResultPath,
+            "-StartedPath", startedPath,
+        };
 
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = args,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+
+        // 必须用 ArgumentList，不能自己拼字符串：
+        // TargetDir（AppContext.BaseDirectory）末尾一定带反斜杠，
+        // 手拼的 "…\"" 会被 Windows 的参数解析当成转义引号，
+        // 把后面的 -Files / -ExePath 一起吞掉 —— 助手脚本会“成功”地一个文件都不换。
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动更新助手进程。");
         helperPid = proc.Id;
@@ -323,23 +331,26 @@ try {
 
         var backupDir = Path.Combine(workDir, "config-backup");
 
-        var args = new StringBuilder()
-            .Append(PowerShellPrefix).Append('"').Append(scriptPath).Append('"')
-            .Append(" -WaitPid ").Append(Environment.ProcessId)
-            .Append(" -MsiPath \"").Append(msiPath).Append('"')
-            .Append(" -ConfigDir \"").Append(configDir).Append('"')
-            .Append(" -BackupDir \"").Append(backupDir).Append('"')
-            .Append(" -ResultPath \"").Append(resultPath).Append('"')
-            .Append(" -StartedPath \"").Append(startedPath).Append('"')
-            .ToString();
+        var args = new List<string>(PowerShellFlags)
+        {
+            "-File", scriptPath,
+            "-WaitPid", Environment.ProcessId.ToString(),
+            "-MsiPath", msiPath,
+            "-ConfigDir", configDir,
+            "-BackupDir", backupDir,
+            "-ResultPath", resultPath,
+            "-StartedPath", startedPath,
+        };
 
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = args,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+
+        // 同上：必须用 ArgumentList（路径末尾的反斜杠会把手拼的命令行搞坏）
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动安装助手进程。");
         helperPid = proc.Id;

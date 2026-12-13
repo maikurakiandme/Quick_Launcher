@@ -90,7 +90,10 @@ public sealed class UpdateHelperTests : IDisposable
         var plan = new AppUpdatePlan
         {
             SourceDir = source,
-            TargetDir = target,
+            // 末尾的反斜杠是生产环境的真实情况（AppContext.BaseDirectory 总带 "\"）：
+            // 以前手拼命令行时，结尾的 \" 会被当成转义引号，把 -Files / -ExePath 一起吞掉，
+            // 助手脚本“成功”地一个文件都不换——用户看到的就是“程序退出但版本没变”。
+            TargetDir = target + Path.DirectorySeparatorChar,
             Files = new[] { "app.dll" },
             ExePath = "",
             Version = "9.9.9",
