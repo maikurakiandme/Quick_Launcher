@@ -87,10 +87,13 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
 ## Updates
 
-- **In-app**: Settings -> About -> 检查更新 (Check for updates). The app queries the
-  GitHub Releases API, downloads the new installer (with a progress bar and resume
-  support), verifies its SHA256 against the published digest and upgrades silently.
-- Or download manually from the [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases).
+- **In-app**: Settings -> About -> 检查更新 (Check for updates).
+- **The installed version updates incrementally**: only the app's own files are
+  downloaded (**~0.35 MB**, not the 58 MB installer), verified against the
+  published SHA256, then swapped in and the app restarts. The full installer is
+  only used when the .NET runtime itself changed.
+- **The portable build is a single file** and therefore cannot update
+  incrementally - it replaces the whole exe (~69 MB).
 - Only "check for updates" touches the network, and it only calls `api.github.com`.
   **Nothing about your machine is uploaded.**
 

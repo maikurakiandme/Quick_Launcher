@@ -6,7 +6,7 @@
     改版本号只需要改这一处（AGENTS.md 的「版本号规则」以本文件为准）。
   -->
   <PropertyGroup>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
   </PropertyGroup>
 
 </Project>

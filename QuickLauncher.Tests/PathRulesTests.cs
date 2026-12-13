@@ -47,14 +47,35 @@ public sealed class ClipboardServiceTests
         if (failure is not null) throw failure;
     }
 
+    /// <summary>
+    /// 写剪贴板：别的程序可能正占着剪贴板（ExternalException），
+    /// 重试几次再放弃——不然测试会随机红。
+    /// </summary>
+    private static void SetClipboardText(string text)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(text);
+                return;
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                Thread.Sleep(100);
+            }
+        }
+        System.Windows.Clipboard.SetText(text);
+    }
+
     [Fact]
     public void Restores_text()
     {
         RunSta(() =>
         {
-            System.Windows.Clipboard.SetText("my-secret-text");
+            SetClipboardText("my-secret-text");
             var snapshot = ClipboardService.Capture();
-            System.Windows.Clipboard.SetText("C:\\some\\path");
+            SetClipboardText("C:\\some\\path");
             ClipboardService.Restore(snapshot);
             Assert.Equal("my-secret-text", System.Windows.Clipboard.GetText());
         });

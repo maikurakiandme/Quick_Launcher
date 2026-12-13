@@ -21,6 +21,9 @@ settings.json.tmp
 
 # Release artifacts
 publish/
+publish-portable/
+app-payload/
+release/
 installer/bin/
 installer/obj/
 installer/out/

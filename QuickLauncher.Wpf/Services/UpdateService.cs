@@ -185,25 +185,23 @@ public sealed class UpdateService
     /// <summary>
     /// 启动安装程序升级自身。
     ///
-    /// 运行中的 exe 无法被替换，所以先起一个后台 PowerShell：
+    /// 运行中的 exe 无法被替换，所以先起一个后台助手：
     /// 等本进程退出后再执行 msiexec。调用方随后应立即退出应用。
     /// </summary>
     public static void ScheduleInstall(string installerPath, out int helperPid)
     {
-        var currentPid = Environment.ProcessId;
-        var script =
-            $"Wait-Process -Id {currentPid} -ErrorAction SilentlyContinue; " +
-            $"Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i','\"{installerPath}\"','/qb','/norestart' -Wait";
-
-        var psi = new ProcessStartInfo
+        // 用户配置所在目录（安装升级时会被旧版卸载清空，助手进程会先备份再恢复）
+        var configDir = "";
+        try
         {
-            FileName = "powershell.exe",
-            Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{script.Replace("\"", "\\\"")}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+            var configPath = ConfigLocator.ResolveConfigPath(AppContext.BaseDirectory);
+            configDir = Path.GetDirectoryName(configPath) ?? AppContext.BaseDirectory;
+        }
+        catch
+        {
+            configDir = AppContext.BaseDirectory;
+        }
 
-        var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动安装助手进程。");
-        helperPid = proc.Id;
+        UpdateHelper.ScheduleMsiInstall(installerPath, configDir, out helperPid);
     }
 }

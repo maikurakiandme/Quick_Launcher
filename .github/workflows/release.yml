@@ -1,7 +1,7 @@
 name: Release
 
 # Tag a version to publish a downloadable build:
-#   git tag v1.1.0 && git push origin v1.1.0
+#   git tag v1.3.0 && git push origin v1.3.0
 on:
   push:
     tags: [ 'v*' ]
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    name: 发布安装包（MSI）与便携版
+    name: 发布安装包（MSI）、增量包与便携版
     runs-on: windows-latest
 
     steps:
@@ -43,8 +43,23 @@ jobs:
       - name: Test
         run: dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj --configuration Release
 
-      # 自包含单文件：用户不需要装 .NET
-      - name: Publish (self-contained, single file)
+      # ---------------------------------------------------------------------
+      # 安装版：目录布局（apphost + app dll + 自包含的 .NET 运行时）
+      #
+      # 为什么不是单文件：增量更新的前提是 app 代码必须独立成文件。
+      # 单文件发布把 200KB 的 app dll 塞进 70MB 的 bundle，就只能整包更新。
+      # 目录布局下运行时只装一次，之后每次更新只换 app 那几个文件（几百 KB）。
+      # ---------------------------------------------------------------------
+      - name: Publish (self-contained, folder layout — MSI + 增量包)
+        run: >
+          dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          --output publish
+
+      # 便携版：还是单文件 exe（用户手动下载，双击即用）
+      - name: Publish (single file — portable version)
         run: >
           dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
           --configuration Release
@@ -53,7 +68,7 @@ jobs:
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
-          --output publish
+          --output publish-portable
 
       # 个人配置绝不能进发布包
       - name: 清理个人配置
@@ -61,8 +76,45 @@ jobs:
         run: |
           Remove-Item -Force -ErrorAction SilentlyContinue publish\folders.json
           Remove-Item -Force -ErrorAction SilentlyContinue publish\*.pdb
+          Remove-Item -Force -ErrorAction SilentlyContinue publish-portable\folders.json
+          Remove-Item -Force -ErrorAction SilentlyContinue publish-portable\*.pdb
 
-      # MSI 安装包（WiX）。应用内更新就是下载这个文件并静默升级。
+      # 让程序自己生成 app 清单：发布端与客户端用同一份代码，格式不会漂移
+      - name: 生成 app 清单
+        shell: pwsh
+        run: |
+          & publish\QuickLauncher.exe --export-manifest publish
+          if ($LASTEXITCODE -ne 0) { throw "生成 app 清单失败" }
+          if (-not (Test-Path publish\app-manifest.json)) { throw "app-manifest.json 没生成" }
+          Get-Content publish\app-manifest.json -Raw
+
+      # 增量包：只装 app 自己那几个文件（几百 KB），客户端只替换这些
+      - name: 打包增量更新包
+        shell: pwsh
+        run: |
+          $props = Get-Content Directory.Build.props -Raw
+          if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到版本号" }
+          $version = $Matches[1]
+
+          $payload = "app-payload"
+          Remove-Item -Recurse -Force $payload -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+
+          $manifest = Get-Content publish\app-manifest.json -Raw | ConvertFrom-Json
+          foreach ($f in $manifest.files) {
+            Copy-Item (Join-Path publish $f.name) (Join-Path $payload $f.name) -Force
+          }
+          Copy-Item publish\app-manifest.json $payload\ -Force
+
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          # Compress-Archive depends on the Microsoft.PowerShell.Archive module,
+          # which some Windows PowerShell 5.1 setups do not have - use .NET's ZipFile.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($payload, "release\QuickLauncher-$version-app.zip")
+          Write-Host "增量包内容："
+          Get-ChildItem $payload | Format-Table Name, Length
+
+      # MSI 安装包（WiX）。应用内更新在「运行时变了」时会回退到这个整包。
       - name: Build MSI installer
         run: >
           dotnet build installer/QuickLauncher.Installer.wixproj
@@ -74,7 +126,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item installer\out\*.msi release\ -Force
-          Copy-Item publish\QuickLauncher.exe release\ -Force
+          Copy-Item publish-portable\QuickLauncher.exe release\QuickLauncher.exe -Force
           Copy-Item publish\folders.example.json release\ -Force
           Copy-Item README.md release\README.md -Force
           Copy-Item LICENSE release\LICENSE -Force
@@ -85,6 +137,7 @@ jobs:
         with:
           files: |
             release/*.msi
+            release/QuickLauncher-*-app.zip
             release/QuickLauncher.exe
             release/folders.example.json
             release/README.md
@@ -99,13 +152,15 @@ jobs:
             免管理员权限，自动创建开始菜单快捷方式，
             卸载入口在「设置 → 应用 → 已安装的应用」。
 
-            应用内也可以直接升级：**设置 → 关于 → 检查更新**，
-            应用会下载新安装包、校验 SHA256，然后静默完成升级。
+            应用内也可以直接升级：**设置 → 关于 → 检查更新**。
+            安装版走的是**增量更新**：只下载 app 自己那几个文件（几百 KB），
+            不重下 60MB 的运行时；只有 .NET 运行时本身变了才会退回整包安装。
 
             **便携版：`QuickLauncher.exe`**
 
             单文件自包含，不需要安装 .NET，也不需要安装程序，
             放到任意目录双击即可（配置和日志就在 exe 旁边）。
+            便携版是单文件，没法做增量更新，检查更新时会整包替换 exe。
 
             另附：`folders.example.json`（配置模板）、`README.md`、`LICENSE`。
 

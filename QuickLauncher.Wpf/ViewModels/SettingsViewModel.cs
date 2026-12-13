@@ -210,53 +210,34 @@ public sealed class SettingsViewModel : ObservableObject
                 return;
             }
 
-            var asset = UpdateService.FindInstaller(release);
-            if (asset is null)
+            // 优先走增量：只换 app 自己的那几个文件（几百 KB），不动 .NET 运行时。
+            var installDir = AppContext.BaseDirectory;
+            var plan = await PrepareIncrementalAsync(service, release, installDir).ConfigureAwait(true);
+
+            if (plan is not null)
             {
-                UpdateStatusText = Strings.UpdateNoAsset;
+                if (plan.IsEmpty)
+                {
+                    UpdateStatusText = Strings.UpdateAlreadyLatest;
+                    return;
+                }
+
+                var confirm = DialogHelper.ShowConfirm(
+                    Strings.SectionAbout,
+                    Strings.Fmt(Strings.UpdateConfirmPatch, release.TagName, plan.Files.Count, FormatSize(plan.TotalBytes)),
+                    Strings.DlgOk);
+                if (!confirm) return;
+
+                UpdateStatusText = Strings.UpdateApplyingPatch;
+                UpdateHelper.Schedule(plan, out _);
+
+                // 退出应用，助手进程接手覆盖文件并重启。
+                Application.Current.Shutdown();
                 return;
             }
 
-            UpdateStatusText = Strings.Fmt(Strings.UpdateAvailable, release.TagName);
-
-            var targetDir = Path.Combine(Path.GetTempPath(), "QuickLauncher");
-            var destination = Path.Combine(targetDir, asset.Name);
-
-            var progress = new Progress<DownloadProgress>(p =>
-            {
-                UpdateProgress = p.Percent >= 0 ? p.Percent : 0;
-                UpdateStatusText = p.Percent >= 0
-                    ? Strings.Fmt(Strings.UpdateDownloading, asset.Name, p.Percent)
-                    : Strings.Fmt(Strings.UpdateDownloading, asset.Name, 0);
-            });
-
-            await service.DownloadAsync(asset, destination, progress).ConfigureAwait(true);
-
-            UpdateStatusText = Strings.UpdateVerifying;
-            if (!string.IsNullOrWhiteSpace(asset.Sha256))
-            {
-                var actual = UpdateService.ComputeSha256(destination);
-                if (!actual.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    UpdateStatusText = Strings.Fmt(Strings.UpdateFailed, "SHA256 校验不通过，已放弃安装。");
-                    return;
-                }
-            }
-
-            UpdateStatusText = Strings.UpdateVerified;
-
-            var answer = DialogHelper.ShowConfirm(
-                Strings.SectionAbout,
-                Strings.Fmt(Strings.UpdateConfirmInstall, release.TagName),
-                Strings.DlgOk);
-            if (!answer) return;
-
-            UpdateStatusText = Strings.Fmt(Strings.UpdateInstalling, release.TagName);
-
-            UpdateService.ScheduleInstall(destination, out _);
-
-            // 退出应用，让安装程序替换文件。
-            Application.Current.Shutdown();
+            // 回退：整包安装（运行时变了 / 没有增量包 / 校验不过）。
+            await ApplyFullInstallerAsync(service, release).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -270,6 +251,101 @@ public sealed class SettingsViewModel : ObservableObject
         {
             IsUpdating = false;
         }
+    }
+
+    /// <summary>
+    /// 准备增量更新；返回 null 表示这条路走不通，调用方回退整包安装。
+    /// </summary>
+    private async Task<AppUpdatePlan?> PrepareIncrementalAsync(
+        UpdateService service, ReleaseInfo release, string installDir)
+    {
+        var progress = new Progress<DownloadProgress>(p =>
+        {
+            UpdateProgress = p.Percent >= 0 ? p.Percent : 0;
+            UpdateStatusText = Strings.Fmt(Strings.UpdateDownloading, "app", p.Percent);
+        });
+
+        if (AppUpdateService.IsSplitLayout(installDir))
+        {
+            // 安装版：app 代码是独立文件 → 只替换它
+            var patch = AppUpdateService.FindAppPatch(release);
+            if (patch is null) return null;
+
+            UpdateStatusText = Strings.Fmt(Strings.UpdatePreparingPatch, patch.Name, FormatSize(patch.Size));
+            var plan = await AppUpdateService.PreparePatchAsync(service, patch, installDir, progress, default)
+                .ConfigureAwait(true);
+
+            if (plan is null) UpdateStatusText = Strings.UpdatePatchFallback;
+            return plan;
+        }
+
+        // 单文件便携版：没有独立 dll，只能整包替换 exe
+        var portable = AppUpdateService.FindPortableExe(release);
+        if (portable is null) return null;
+
+        UpdateStatusText = Strings.Fmt(Strings.UpdatePreparingPatch, portable.Name, FormatSize(portable.Size));
+        return await AppUpdateService.PreparePortableAsync(service, portable, installDir, progress, default)
+            .ConfigureAwait(true);
+    }
+
+    /// <summary>回退路径：下载完整 MSI 并静默安装。</summary>
+    private async Task ApplyFullInstallerAsync(UpdateService service, ReleaseInfo release)
+    {
+        var asset = UpdateService.FindInstaller(release);
+        if (asset is null)
+        {
+            UpdateStatusText = Strings.UpdateNoAsset;
+            return;
+        }
+
+        UpdateStatusText = Strings.Fmt(Strings.UpdateAvailable, release.TagName);
+
+        var targetDir = Path.Combine(Path.GetTempPath(), "QuickLauncher");
+        var destination = Path.Combine(targetDir, asset.Name);
+
+        var progress = new Progress<DownloadProgress>(p =>
+        {
+            UpdateProgress = p.Percent >= 0 ? p.Percent : 0;
+            UpdateStatusText = p.Percent >= 0
+                ? Strings.Fmt(Strings.UpdateDownloading, asset.Name, p.Percent)
+                : Strings.Fmt(Strings.UpdateDownloading, asset.Name, 0);
+        });
+
+        await service.DownloadAsync(asset, destination, progress).ConfigureAwait(true);
+
+        UpdateStatusText = Strings.UpdateVerifying;
+        if (!string.IsNullOrWhiteSpace(asset.Sha256))
+        {
+            var actual = UpdateService.ComputeSha256(destination);
+            if (!actual.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateStatusText = Strings.Fmt(Strings.UpdateFailed, "SHA256 校验不通过，已放弃安装。");
+                return;
+            }
+        }
+
+        UpdateStatusText = Strings.UpdateVerified;
+
+        var answer = DialogHelper.ShowConfirm(
+            Strings.SectionAbout,
+            Strings.Fmt(Strings.UpdateConfirmInstall, release.TagName),
+            Strings.DlgOk);
+        if (!answer) return;
+
+        UpdateStatusText = Strings.Fmt(Strings.UpdateInstalling, release.TagName);
+
+        UpdateService.ScheduleInstall(destination, out _);
+
+        // 退出应用，让安装程序替换文件。
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>把字节数写成人类看得懂的体积。</summary>
+    internal static string FormatSize(long bytes)
+    {
+        if (bytes <= 0) return "0 KB";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.#} KB";
+        return $"{bytes / (1024.0 * 1024.0):0.#} MB";
     }
 
     private static Version ParseCurrentVersion()

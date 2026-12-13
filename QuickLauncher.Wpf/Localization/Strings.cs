@@ -129,6 +129,15 @@ public static class Strings
     public const string UpdateConfirmInstall = "新版本 {0} 已下载并校验通过，现在安装吗？安装后需要重新启动应用。";
     public const string UpdateNetworkUnavailable = "无法连接 GitHub：{0}";
 
+    // ===== 增量更新 =====
+    public const string UpdatePreparingPatch = "准备增量更新：{0}（{1}）";
+    public const string UpdateConfirmPatch = "新版本 {0} 已就绪：只需替换 {1} 个文件，共 {2}。应用后会自动重启，确定吗？";
+    public const string UpdateApplyingPatch = "正在应用更新……";
+    public const string UpdatePatchFallback = "增量更新不可用，改用整包安装。";
+    public const string UpdateAlreadyLatest = "程序文件已经是最新，重启后即可生效。";
+    public const string UpdateResultOk = "更新已完成。";
+    public const string UpdateResultFailed = "上次更新失败：{0}";
+
     /// <summary>把文案里的 {0} {1} 占位符替换成实际内容。</summary>
     public static string Fmt(string template, params object?[] args)
         => string.Format(System.Globalization.CultureInfo.CurrentCulture, template, args);

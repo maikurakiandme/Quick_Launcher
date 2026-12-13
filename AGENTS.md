@@ -32,18 +32,19 @@ Quick_Launcher/
 ├── QuickLauncher.Wpf/      # WPF 项目（net10.0-windows）
 │   ├── QuickLauncher.Wpf.csproj
 │   ├── app.manifest        # 声明 Win11 支持（圆角 / 深色标题栏依赖它）
-│   ├── App.xaml / .cs      # 启动：中文区域 + 应用主题
+│   ├── App.xaml / .cs      # 启动：中文区域 + 应用主题；--export-manifest（发布流程用）
 │   ├── MainWindow.xaml / .cs
 │   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3), AppSettings
 │   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher, PathRules,
 │   │                       #   SettingsService, UpdateService, DwmHelper, ConfigLocator, AppVersion,
-│   │                       #   PathExpander（%变量% 展开）、DefaultFolders（首次运行生成默认目录）
+│   │                       #   PathExpander（%变量% 展开）、DefaultFolders（首次运行生成默认目录），
+│   │                       #   AppManifest（app 清单）、AppUpdateService（增量更新）、UpdateHelper（覆盖助手）
 │   ├── Theme/              # Fluent 设计系统：Colors.Light/Dark.xaml, Controls.xaml, ThemeManager.cs
 │   ├── Views/              # SettingsWindow.xaml / .cs（设置面板），
 │   │                       #   TextInputDialog / ConfirmDialog / DialogHelper（Fluent 对话框）
 │   ├── ViewModels/         # ObservableObject, RelayCommand, MainViewModel, SettingsViewModel
 │   └── Localization/       # Strings.cs（全部界面文案）
-├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则 / 设置 / 更新 / 窗口冒烟）
+├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则 / 设置 / 更新 / 增量更新 / 窗口冒烟）
 ├── installer/              # WiX 安装包工程（MSI）
 │   ├── QuickLauncher.wxs
 │   └── QuickLauncher.Installer.wixproj
@@ -235,23 +236,57 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 ## 安装包与更新
 
-- **MSI 安装包**：WiX 5（`installer/QuickLauncher.wxs`），**按用户安装**（`Scope="perUser"`）
-  - 装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，**不需要管理员权限**——这样应用内静默升级不会被 UAC 拦下
-  - `MajorUpgrade` 支持覆盖升级；卸载入口在「设置 → 应用 → 已安装的应用」
-  - 按用户安装的组件必须用 **HKCU 注册表项做 KeyPath**（ICE38），卸载清理用 `RemoveFile`（ICE64，在 wixproj 里 `SuppressIces` 降级为警告）
-- **构建**：
-  ```bash
-  dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj -c Release -r win-x64 --self-contained true \
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
-  dotnet build installer/QuickLauncher.Installer.wixproj -c Release
-  ```
-- **应用内更新**（`Services/UpdateService.cs`）：
-  1. 查 `https://api.github.com/repos/maikurakiandme/Quick_Launcher/releases/latest`
-  2. 版本号比对（`ParseVersion` / `IsNewer`，统一按三段版本比较）
-  3. 下载 `.msi`（支持 Range 断点续传，显示进度）
-  4. 用 Release 里的 `digest`（`sha256:...`）校验完整性
-  5. 交给 `msiexec /i <msi> /qb /norestart` 静默升级（先起一个后台 PowerShell 等本进程退出再执行，否则运行中的 exe 换不掉）
-- **不引入第三方更新库**（NetSparkle 等），只用 .NET 自带的 HttpClient——保持「零第三方依赖」
+### 发布产物（release.yml）
+
+| 产物 | 体积 | 用途 |
+|---|---|---|
+| `QuickLauncher-Setup-<版本>.msi` | ~58MB | 安装版（app + 自包含运行时），首次安装 / 运行时升级 / 回退 |
+| `QuickLauncher-<版本>-app.zip` | **~0.35MB** | **增量包**：只含 app 自己那几个文件 |
+| `QuickLauncher.exe` | ~69MB | 便携版（单文件，双击即用） |
+
+- **安装版用目录布局**（apphost + `QuickLauncher.dll` + .NET 运行时文件，共 ~155MB），
+  **便携版用单文件**——两者共用同一份代码，只是 publish 参数不同
+- **增量更新的前提：app 代码必须独立成文件**。单文件发布把 200KB 的 app dll
+  塞进 70MB 的 bundle，就只能整包下载（这就是 v1.2.0 每次下 63MB 的原因）
+- `folders.example.json` / `README.md` / `LICENSE` 照旧随发布附上
+
+### 增量更新怎么跑
+
+1. 查 GitHub Releases → 找 `*-app.zip`（便携版则找 `QuickLauncher.exe`）
+2. 下载 → 校验 release 附件的 sha256 → 解压
+3. 读包里的 `app-manifest.json`（版本 + 运行时标识 + 每个文件的 sha256）
+4. 三道关（`AppUpdateService.BuildPlan`）：
+   - **运行时标识不一致**（coreclr.dll 的版本+哈希变了）→ 增量覆盖不了运行时 → **回退整包 MSI**
+   - **文件哈希对不上** → 包坏了 → **回退整包 MSI**
+   - 都没问题 → 只挑**真正变了的文件**（没变的白拿）
+5. 确认后起一个后台助手（`UpdateHelper`）：等本进程退出 → 备份 → 覆盖 → 回滚保护 → 重启
+6. 助手把结果写到 `%TEMP%\QuickLauncher\quicklauncher-update-result.txt`，
+   应用下次启动时读它（成功就清掉，失败在状态栏说明原因）
+
+### 清单从哪来
+
+- `app-manifest.json` **由程序自己生成**：CI 跑 `publish\QuickLauncher.exe --export-manifest publish`
+- 清单的生成与解析都在 `Services/AppManifest.cs`——发布端与客户端永远同一份格式，不会漂移
+- 清单只管 **app 自己的文件**（`QuickLauncher.*` + `app.ico` + `folders.example.json`），
+  .NET 运行时不在清单里（换运行时要整包升级）
+
+### 整包安装（回退路径）
+
+- `msiexec /i <msi> /qb /norestart`，但**由助手脚本执行**：安装前后备份并恢复
+  `folders.json` / `settings.json`——旧版安装包的卸载组件会把安装目录整个清空
+  （`RemoveFile Name="*"`），升级时用户的配置会被误删
+- **新版的 wxs 已经去掉了 `RemoveFile Name="*"`**（MSI 会删自己装的文件就够了，
+  不能连用户的配置一起删）
+
+### 其它约束
+
+- **不引入第三方更新库**（NetSparkle 等），只用 .NET 自带的 HttpClient / ZipFile——保持「零第三方依赖」
+- **便携版（单文件）没法做增量更新**：没有独立的 dll，检查更新时整包替换 exe（69MB）
+- 按用户安装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，**不需要管理员权限**——静默升级不会被 UAC 拦下
+- 按用户安装的组件必须用 **HKCU 注册表项做 KeyPath**（ICE38）；但自包含运行时是 250 多个文件，
+  `<Files>` 会为每个文件生成一个组件，逐个配 KeyPath 不现实——
+  靠 `Package` 的 `MSIINSTALLPERUSER=1` 让整包（含所有组件）按用户注册，ICE38 降级为警告
+- 卸载清理用 `RemoveFile`（ICE64，在 wixproj 里 `SuppressIces` 降级为警告）
 
 ## 工作约定
 
@@ -263,6 +298,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **日志**：PS 入口写 `launcher.log`，WPF 入口写 `quicklauncher.log`，都在配置文件旁边
 - **加新功能**：先在本文档底部"可能的扩展"加一行说明，再写代码
 - **界面改动**：先读上面的「Fluent 设计规范」，改完跑一次截图自检（`tools/screenshot.ps1`）
+- **更新链路改动**：先读「安装包与更新」；改完必须跑 `IncrementalUpdateTests` 与 `UpdateHelperTests`
+  （助手脚本是真跑 PowerShell 的，不是假测）
 
 ## 技术约束（不要轻易碰）
 
@@ -283,6 +320,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **不要开 Mica 背景**——WPF 透明窗口（`Background=Transparent`）上画圆角卡片会有 1px 白边渲染瑕疵（深色主题下非常明显）。用 Fluent 分层纯色背景 + DWM 圆角 + 沉浸式深色标题栏（`DwmHelper`）
 - **DWM 圆角 / 深色标题栏依赖 `app.manifest`** 里的 `supportedOS` 声明，别删
 - **不要用 `MessageBox` / `Interaction.InputBox`**——改用 `DialogHelper.ShowInput / ShowConfirm`（本应用风格的 Fluent 对话框）。系统弹窗不跟随主题，深色下是亮色，跟界面格格不入
+- **写给 PowerShell 跑的脚本内容必须是纯 ASCII**（`UpdateHelper.Script` / `MsiScript`）——PS 5.1 按 ANSI 读 .ps1，一个中文字符就能把语法解析搞崩
+- **app 代码必须独立成文件**（安装版用目录布局，不是单文件）——单文件发布把 app dll 塞进 bundle，就只能整包更新（63MB/次）
+- **不要用 `RemoveFile Name="*"` 清理安装目录**——那会把用户的 folders.json 一起删掉
 - **ComboBox 的 ItemTemplate 里必须显式写 `Foreground`**——ComboBox 关闭状态下展示的内容**不会**继承 ComboBox 的 Foreground（深色主题下会变黑字）
 - **8 位颜色是 `#AARRGGBB`**（透明度在最前）——写反了会得到荧光黄绿色
 - **界面文案一律从 `Strings` 取**（XAML 用 `{x:Static loc:Strings.XXX}`）——不要在 XAML 里硬编码中文

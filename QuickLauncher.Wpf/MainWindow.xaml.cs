@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using QuickLauncher.Wpf.Localization;
 using QuickLauncher.Wpf.Services;
 using QuickLauncher.Wpf.Theme;
 using QuickLauncher.Wpf.ViewModels;
@@ -30,6 +31,30 @@ public partial class MainWindow : Window
         // 设置里勾了「启动时自动打开上次分组」就立刻执行一次。
         if (SettingsService.Current.AutoLaunchOnStartup)
             vm.AutoLaunchActiveGroup();
+
+        ShowUpdateResult(vm);
+    }
+
+    /// <summary>
+    /// 显示上一次更新的结果（助手进程写的）。
+    /// 成功就清掉结果文件，失败把原因告诉用户。
+    /// </summary>
+    private void ShowUpdateResult(MainViewModel vm)
+    {
+        var result = UpdateHelper.ReadResult(UpdateHelper.ResultPath);
+        if (string.IsNullOrEmpty(result)) return;
+
+        try { File.Delete(UpdateHelper.ResultPath); } catch { /* best effort */ }
+
+        if (result.StartsWith("failed", StringComparison.OrdinalIgnoreCase))
+        {
+            var reason = result["failed:".Length..].Trim();
+            vm.Status = Strings.Fmt(Strings.UpdateResultFailed, reason);
+        }
+        else
+        {
+            vm.Status = Strings.UpdateResultOk;
+        }
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)

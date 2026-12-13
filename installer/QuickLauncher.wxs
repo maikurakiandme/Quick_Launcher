@@ -7,6 +7,13 @@
     不需要管理员权限，这样应用内的「静默升级」不会被 UAC 拦下；
   - MajorUpgrade 让新版本能自动替换旧版本，卸载项留在「设置 → 应用」里；
   - 文件从发布目录抓取（PublishDir 由 wixproj 传入）。
+
+  为什么要装一整个目录（而不是一个 exe）：
+  增量更新的前提是「app 代码必须独立成文件」。
+  自包含单文件发布把 200KB 的 app dll 塞进了 70MB 的 bundle，更新就只能整包下载。
+  所以安装版改成目录布局（apphost + app dll + .NET 运行时文件），
+  运行时只装一次，之后每次更新只换 app 那几个文件（几百 KB）。
+  便携版仍然是单文件 exe（见 release.yml）。
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
@@ -25,30 +32,29 @@
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/maikurakiandme/Quick_Launcher" />
     <Property Id="ARPNOREPAIR" Value="1" />
+    <!--
+      整包按用户安装：文件在用户目录下，组件的 KeyPath 是文件。
+      显式声明 MSIINSTALLPERUSER=1，让 Windows Installer 把这些组件也按用户注册
+      （否则组件会进机器级注册表，多用户机器上互相打架）。
+    -->
+    <Property Id="MSIINSTALLPERUSER" Value="1" />
 
     <!-- 安装目录：每个用户自己的 Programs 目录 -->
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="Programs\QuickLauncher">
-        <!-- 按用户安装时，组件必须用 HKCU 注册表项做 KeyPath（ICE38） -->
-        <Component Id="AppExeComponent" Guid="9F2D5B41-7C08-4A6E-B3D9-15E8A4C27F60">
-          <File Id="QuickLauncherExe" Source="$(PublishDir)\QuickLauncher.exe" />
-          <RegistryValue Root="HKCU"
-                         Key="Software\maikurakiandme\Quick Launcher"
-                         Name="AppExe"
-                         Type="integer"
-                         Value="1"
-                         KeyPath="yes" />
-        </Component>
-        <Component Id="AppConfigTemplateComponent" Guid="4E8C1A76-53B9-4D2F-9A64-C3E7B05D18F2">
-          <File Id="FoldersExampleJson" Source="$(PublishDir)\folders.example.json" />
-          <RegistryValue Root="HKCU"
-                         Key="Software\maikurakiandme\Quick Launcher"
-                         Name="ConfigTemplate"
-                         Type="integer"
-                         Value="1"
-                         KeyPath="yes" />
-        </Component>
-        <!-- 卸载时清掉安装目录（ICE64） -->
+        <!--
+          整个发布目录（app + 自包含的 .NET 运行时）一起装。
+          <Files> 会为每个文件生成一个组件（WiX 自动编号）。
+        -->
+        <Files Include="$(PublishDir)\**" />
+        <!--
+          卸载时清掉安装目录（ICE64）。
+
+          注意：不要用 <RemoveFile Name="*" On="uninstall"/>——
+          那会把用户放在安装目录里的 folders.json / settings.json 一起删掉
+          （升级时旧版本会先卸载，用户配置就没了）。
+          MSI 卸载本来就会删掉它自己装的文件，剩下的目录空壳无害。
+        -->
         <Component Id="InstallFolderCleanupComponent" Guid="6D3B90E2-1F47-4A85-B0C6-9E27D5148A3B" Directory="INSTALLFOLDER">
           <RegistryValue Root="HKCU"
                          Key="Software\maikurakiandme\Quick Launcher"
@@ -56,7 +62,6 @@
                          Type="integer"
                          Value="1"
                          KeyPath="yes" />
-          <RemoveFile Id="RemoveInstallFolderFiles" Name="*" On="uninstall" />
         </Component>
       </Directory>
     </StandardDirectory>
