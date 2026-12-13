@@ -2,21 +2,46 @@
 
 一键打开 Windows 资源管理器，自动以 Tab 形式展示预设的多个文件夹。支持**多标签组**（v3.0）：预设几组文件夹，启动时选一个就开一组 Tab。
 
+![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)
+
+## 特点
+
+- **一个窗口 + N 个 Tab**，不再开一堆独立窗口
+- **多标签组**：工作用一组、日常用一组，切换即用
+- 两种入口：WPF 图形界面（推荐）/ 纯 PowerShell 脚本
+- 零第三方依赖，不装任何浏览器插件
+
+## 环境要求
+
+- Windows 10 / 11
+- WPF 界面需要 [.NET 8 桌面运行时](https://dotnet.microsoft.com/download/dotnet/8.0)（或 SDK）
+- PowerShell 方式只需要 Windows 自带的 PowerShell 5.1
+
 ## 快速开始
 
 ### 方式一（推荐）：WPF 图形界面
 
-1. 用 VS Code 打开这个目录，按 **F5** 启动调试
-2. 顶部 **Group 下拉框** 选当前活动组；点 **New / Rename / Delete** 管理组
-3. 下方 DataGrid 显示当前组的文件夹：点 **Add** 加、**Remove** 删、**Up/Down** 调顺序
-4. 点 **Save** 写回 `folders.json`
-5. 点 **Launch** 一键启动（当前活动组的所有文件夹开成 Tab）
+1. 克隆仓库后先编辑根目录的 `folders.json`，把路径换成你自己的（见下方「配置」）
+2. 编译：
 
-或者直接跑：[QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe)
+   ```bash
+   dotnet build QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
+   ```
+
+3. 运行 `QuickLauncher.Wpf/bin/Debug/net8.0-windows/QuickLauncher.exe`
+   （用 VS Code 打开本目录可直接按 **F5** 启动调试）
+
+4. 界面操作：
+   - 顶部 **Group 下拉框**选当前活动组；点 **New / Rename / Delete** 管理组
+   - 下方 DataGrid 显示当前组的文件夹：点 **Add** 加、**Remove** 删、**Up/Down** 调顺序
+   - 点 **Save** 写回 `folders.json`
+   - 点 **Launch** 一键启动（当前活动组的所有文件夹开成 Tab）
+
+> 想发一个免安装的单文件 exe，见文末「发布」。
 
 ### 方式二：PowerShell 脚本（参考实现）
 
-双击 [run.bat](run.bat)。脚本会读 v3 schema 的 `activeGroup` 字段启动那一组。
+双击 [run.bat](run.bat)。脚本会读 v3 schema 的 `activeGroup` 字段启动那一组，不需要 .NET。
 
 ## 配置
 
@@ -35,6 +60,8 @@
 - `activeGroup` 是当前活动组的名字（v1.0 PS 启动时按这个名字找）
 - 字段名必须小写（`groups` / `activeGroup` / `name` / `folders`）—— 改后会导致读不到
 - **兼容 v2 旧格式** `{ "folders": [...] }` —— WPF 启动时自动包装为 "默认" 组
+- **路径不存在会被跳过**（控制台显示 `[MISS]`）
+- 不建议用网络盘 UNC 路径（`\\server\share`）：启动慢，容易超时
 
 ## 工作原理
 
@@ -46,6 +73,16 @@
 - `Ctrl+L` 把焦点切到地址栏
 - 剪贴板粘贴路径（绕过中文输入法对 `\` 的拦截）
 - `Enter` 跳转到路径
+
+## 发布
+
+框架依赖（~150KB，需 .NET 8 桌面运行时）：
+
+```bash
+dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+自包含（~70MB，无运行时依赖）：把 `--self-contained false` 改成 `true`，并加 `-p:EnableCompressionInSingleFile=true`。
 
 ## 故障排查
 
@@ -60,4 +97,10 @@
 | 路径里 `\` 变 `、` | 临时切英文输入法，或再跑一次 |
 | 某个路径没开 | 检查路径是否正确；不存在会跳过 |
 
-详细的项目规范看 [AGENTS.md](AGENTS.md)。
+## 贡献
+
+欢迎提 Issue 和 PR。项目规范（目录约定、技术约束、故障排查沉淀）见 [AGENTS.md](AGENTS.md)。
+
+## License
+
+[MIT](LICENSE)
