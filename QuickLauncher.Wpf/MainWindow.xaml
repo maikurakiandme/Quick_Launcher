@@ -97,15 +97,29 @@
 
         <!-- ===== 文件夹列表 ===== -->
         <Border Grid.Row="1" Style="{StaticResource FluentCard}" Padding="0" ClipToBounds="True" SnapsToDevicePixels="True">
-            <Grid>
+            <Grid x:Name="CardGrid">
                 <DataGrid x:Name="Grid"
                           ItemsSource="{Binding Folders}"
                           SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                           Background="Transparent"
-                          BorderThickness="0">
+                          BorderThickness="0"
+                          AllowDrop="True"
+                          EnableRowVirtualization="False"
+                          VirtualizingPanel.IsVirtualizing="False"
+                          PreviewMouseLeftButtonDown="OnGridPreviewMouseLeftButtonDown"
+                          PreviewMouseMove="OnGridPreviewMouseMove"
+                          DragOver="OnGridDragOver"
+                          DragLeave="OnGridDragLeave"
+                          Drop="OnGridDrop"
+                          MouseDoubleClick="OnGridMouseDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="{x:Static loc:Strings.ColumnHeaderPath}" Width="*">
+                        <DataGridTemplateColumn Width="*">
+                            <DataGridTemplateColumn.Header>
+                                <!-- 提示挂在表头上，不挂在整个列表上（列表上的 ToolTip 会挡住行） -->
+                                <TextBlock Text="{x:Static loc:Strings.ColumnHeaderPath}"
+                                           ToolTip="{x:Static loc:Strings.TipFolderList}" />
+                            </DataGridTemplateColumn.Header>
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -143,6 +157,15 @@
                         Visibility="{Binding StatusVisibility}">
                     <TextBlock Text="{Binding Status}" Style="{StaticResource FluentBodyText}" />
                 </Border>
+
+                <!-- 拖动排序的插入位置指示线（拖动时才出现） -->
+                <Border x:Name="DropIndicator"
+                        Height="2"
+                        VerticalAlignment="Top"
+                        HorizontalAlignment="Stretch"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed" />
             </Grid>
         </Border>
 

@@ -44,6 +44,7 @@ public static class Strings
     public const string TipDefaultGroup = "默认分组不可重命名";
     public const string TipAddFolder = "添加一个文件夹";
     public const string TipRemoveFolder = "移除选中的文件夹";
+    public const string TipFolderList = "拖动条目可调整顺序，双击条目可更换文件夹";
     public const string TipMoveUp = "上移";
     public const string TipMoveDown = "下移";
     public const string TipSave = "保存配置";
@@ -52,6 +53,7 @@ public static class Strings
 
     // ===== 对话框 =====
     public const string DlgSelectFolderTitle = "选择文件夹";
+    public const string DlgChangeFolderTitle = "更换文件夹";
     public const string DlgNewGroupTitle = "新建分组";
     public const string DlgNewGroupMessage = "给新分组起个名字：";
     public const string DlgRenameGroupTitle = "重命名分组";
@@ -76,6 +78,8 @@ public static class Strings
     public const string StatusAdded = "已添加：{0}";
     public const string StatusAddedDuplicate = "已添加（重复路径，会开成多个标签）：{0}";
     public const string StatusRemoved = "已移除：{0}";
+    public const string StatusReordered = "顺序已调整，记得保存。";
+    public const string StatusPathUpdated = "已更换为：{0}，记得保存。";
     public const string StatusGroupExists = "分组「{0}」已存在。";
     public const string StatusGroupAdded = "已新建分组：{0}";
     public const string StatusCannotRemoveLast = "不能删除最后一个分组。";

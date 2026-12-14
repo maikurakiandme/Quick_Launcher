@@ -345,6 +345,22 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
   状态反馈走**列表卡片左下角的浮动提示条**（`MainViewModel.ShowStatus`，
   4 秒自动消失；错误类用 `sticky: true` 常驻）。加载完成这类"日常状态"
   不弹提示（`Status` 只赋值、不调 `ShowStatus`），别再加回固定状态栏。
+- **文件夹列表交互**（v1.5.0 新增）：
+  - **拖动排序**：按住列表里的条目拖动 → 出现强调色插入指示线 → 松手重排。
+    鼠标手势在 `MainWindow.xaml.cs`（`OnGridPreviewMouseLeftButtonDown` /
+    `OnGridPreviewMouseMove` / `OnGridDragOver` / `OnGridDrop`），
+    **真正的重排在 `MainViewModel.ReorderFolder(item, insertIndex)`**——
+    `insertIndex` 是「按当前列表算的插入点」（**含被拖动的条目自己**：
+    拖到第 3 项之后 = 4）。
+  - **双击换路径**：双击条目 → 原生 `OpenFolderDialog` 选新目录 →
+    `MainViewModel.ChangeFolderPath(item, path)` 改的是**同一个 `FolderItem` 对象**
+    （分组里那一份），不重建列表。
+  - **DataGrid 关掉了行虚拟化**（`EnableRowVirtualization="False"` +
+    `VirtualizingPanel.IsVirtualizing="False"`）——一行一个文件夹，数量有限，
+    而插入指示线要按真实行位置算，虚拟化会让行容器拿不到。
+  - 改完跑 `powershell -ExecutionPolicy Bypass -File tools/test-drag.ps1`
+    （真起进程、真拖、真双击；脚本会临时换掉 bin 目录里的 folders.json，跑完自动还原），
+    以及 `dotnet test`（`ReorderTests` 覆盖了重排与换路径的规则）。
 - **设置面板**：只保留「外观 / 启动 / 关于」三块，不暴露配置文件路径
   - 「启动」块有三个开关：启动时自动打开上次分组 / 启动时自动检查更新 /
     **启动完成后自动退出程序**（`autoExitAfterLaunch`）
@@ -454,6 +470,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 要加任何一个前，先在这里加一行计划：
 
 - **启动完成后自动退出程序**：v1.4.0 已实现 — 设置里可选，失败不退出
+- **列表内拖动排序 / 双击换路径**：v1.5.0 已实现 — 拖动重排顺序，双击换目录
 
 - **多预设组**（标签组）：v3.0 已实现 — UI 上能切换不同 folders 集合，schema 升级
 - **系统托盘**：常驻托盘，右键选预设
@@ -530,4 +547,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 **强制规则**：
 - `App.xaml.cs` 顶部加 `using Application = System.Windows.Application;`（别名）
 - `ClipboardService.cs` 用完全限定名 `System.Windows.Clipboard.SetText(...)`
+- **新写拖拽 / 鼠标代码时，`Point` / `MouseEventArgs` / `DragEventArgs` /
+  `DataObject` / `DragDropEffects` 全部有歧义**——在 `MainWindow.xaml.cs` 里用
+  `using` 别名钉死（`using Point = System.Windows.Point;` 等），
+  别指望「编译不过再改」
 - 其余地方一律写完整命名空间（如 `System.Windows.Media.Brush`）

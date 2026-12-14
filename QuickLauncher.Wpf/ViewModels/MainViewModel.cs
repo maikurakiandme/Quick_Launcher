@@ -513,6 +513,47 @@ public sealed class MainViewModel : ObservableObject
         SyncFoldersProxy();
     }
 
+    /// <summary>
+    /// 拖动排序：把某个条目挪到新的位置。
+    ///
+    /// <paramref name="insertIndex"/> 是「插入点」的下标，**按当前列表算**
+    /// （被拖动的条目自己还在列表里）。
+    /// 比如把第 0 项拖到第 3 项之后 → insertIndex = 4。
+    /// </summary>
+    /// <returns>顺序真的变了才返回 true。</returns>
+    public bool ReorderFolder(FolderItem? item, int insertIndex)
+    {
+        if (item == null || ActiveGroup == null) return false;
+        var list = ActiveGroup.Folders;
+        int from = list.IndexOf(item);
+        if (from < 0) return false;
+
+        // 把自己摘掉后，后面的条目下标会前移一位。
+        int to = insertIndex;
+        if (to > from) to--;
+        if (to < 0 || to > list.Count - 1 || to == from) return false;
+
+        list.Move(from, to);
+        SyncFoldersProxy();
+        SelectedFolder = item;
+        ShowStatus(Strings.StatusReordered);
+        return true;
+    }
+
+    /// <summary>
+    /// 双击条目：换成新的文件夹路径（同一个 FolderItem 对象，改的是分组里的那一份）。
+    /// </summary>
+    /// <returns>路径真的变了才返回 true。</returns>
+    public bool ChangeFolderPath(FolderItem? item, string? newPath)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(newPath)) return false;
+        var path = newPath.Trim();
+        if (string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)) return false;
+        item.Path = path;
+        ShowStatus(Strings.Fmt(Strings.StatusPathUpdated, path));
+        return true;
+    }
+
     private void AddGroup()
     {
         var name = DialogHelper.ShowInput(Strings.DlgNewGroupTitle, Strings.DlgNewGroupMessage);

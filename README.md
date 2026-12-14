@@ -78,6 +78,8 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
 - **Groups** - switch between "默认 / 工作 / ..." in the top right; each group keeps
   its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
+- **List gestures** - **drag** an entry to reorder it (an accent line shows where
+  it will land), **double-click** an entry to pick a different folder
 - **启动** (Launch) - opens every folder of the current group as Explorer tabs
   (the same path can be added more than once - it opens as several identical tabs)
 - **设置** (Settings, gear icon next to the group dropdown):
