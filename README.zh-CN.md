@@ -6,6 +6,9 @@
 
 ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
+![Quick Launcher](docs/screenshot.png)
+![Folders as tabs](docs/screenshot-tabs.png)
+
 ## 特性
 
 - **一个窗口，N 个标签**——文件夹并排放在资源管理器的标签栏里
@@ -42,7 +45,7 @@
 
 ### 方式 B：便携版（不装也能用）
 
-下载 `QuickLauncher.exe`——单文件自包含（约 70MB），**不需要装 .NET**，
+下载 `QuickLauncher.exe`——单文件自包含（约 60MB），**不需要装 .NET**，
 放到任意目录（比如 `C:\Tools\`）双击运行。配置和日志就在 exe 旁边。
 
 ### 方式 C：从源码运行
@@ -68,7 +71,7 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 
 ## 界面
 
-- **分组**：右上角切换「默认 / 工作 / 自定义」等分组，各自保存一套文件夹
+- **分组**：顶部「分组」下拉框切换「默认 / 工作 / 自定义」等分组，各自保存一套文件夹
   （内置的「默认」分组不允许重命名）
 - **工具栏**：添加、移除、上移、下移、保存
 - **列表交互**：按住条目**拖动**可调整顺序（拖动时有插入位置指示线），
@@ -84,9 +87,9 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 ## 更新
 
 - **应用内更新**：设置 → 关于 → 检查更新。
-- **安装版走增量更新**：只下载 app 自己那几个文件（**约 0.35MB**），
+- **安装版走增量更新**：只下载 app 自己那几个文件（**约 0.3MB**），
   校验 SHA256 后覆盖文件并自动重启。
-- **便携版是单文件 exe**，没法做增量更新，检查更新时会整包替换 exe（约 70MB）。
+- **便携版是单文件 exe**，没法做增量更新，检查更新时会整包替换 exe（约 60MB）。
 - 更新只访问 GitHub API 与发布附件，**不会上传任何本地信息**；
   只有手动点「检查更新」才会联网。
 
@@ -151,8 +154,8 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 
 ## 工作原理
 
-先让 `explorer.exe` 打开第一个文件夹，再用 Win32 + 剪贴板 + `SendKeys` 把其余
-文件夹加成标签：
+先让 `explorer.exe` 打开第一个文件夹，再用 Win32 + 剪贴板 + `SendInput` 合成按键
+把其余文件夹加成标签：
 
 1. `EnumWindows` 找到**本次启动新建的**资源管理器窗口（`CabinetWClass`）
 2. `Ctrl+T` 开新标签
@@ -160,6 +163,8 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 4. 从剪贴板粘贴路径（绕开中文输入法把 `\` 变成 `,` 的问题）
 5. `Enter` 跳转
 
+每一步都是等真实状态（窗口出现、标签就绪、导航完成）而不是固定延时，
+所以一组文件夹几秒内就能开完；某个标签导航失败时会重开一个标签重试。
 剪贴板在粘贴前会被完整快照、之后原样恢复——你复制的文件和图片不会丢。
 
 ## 安全与隐私
@@ -201,7 +206,7 @@ dotnet build QuickLauncher.sln
 dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ```
 
-每次推送都会跑 CI；打 `v*` 标签会自动发布 MSI 安装包和便携版到 Releases。
+每次推送都会跑 CI；打 `v*` 标签会自动发布安装引导器、MSI、增量包与便携版到 Releases。
 
 提 PR 前请先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

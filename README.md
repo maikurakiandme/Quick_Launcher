@@ -6,12 +6,8 @@ Open several folders as **tabs in a single Windows Explorer window** - one click
 
 ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%2011-blue) ![dotnet](https://img.shields.io/badge/.NET-10.0-512BD4)
 
-<!-- SCREENSHOT
-Put the images in docs/ (see docs/README.md), then uncomment the two lines below.
-
 ![Quick Launcher](docs/screenshot.png)
 ![Folders as tabs](docs/screenshot-tabs.png)
--->
 
 ## Features
 
@@ -26,7 +22,10 @@ Put the images in docs/ (see docs/README.md), then uncomment the two lines below
 
 - **Windows 11 22H2 or newer** for the tab experience. Windows 10 Explorer has
   no tab bar, so the app degrades to opening separate windows there.
-- The installer is self-contained, so **no .NET installation required**
+- The installed version needs the **.NET 10 Desktop Runtime** (about 30 MB):
+  already installed -> nothing to do; missing -> the setup bootstrapper offers
+  to download it from Microsoft's CDN
+- The portable exe is self-contained, so **no .NET installation required**
 - Building from source needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - For the PowerShell entry point: nothing - Windows ships PowerShell 5.1
 
@@ -34,7 +33,7 @@ Put the images in docs/ (see docs/README.md), then uncomment the two lines below
 
 ### Option A - install (recommended)
 
-1. Grab `QuickLauncher-Setup-<version>.exe` from the
+1. Grab `QuickLauncher-Setup-<version>.exe` (about 0.6 MB) from the
    [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases)
 2. Double-click to install (no administrator rights needed); a "Quick Launcher"
    shortcut appears in the Start menu.
@@ -51,7 +50,8 @@ To uninstall: Settings -> Apps -> Installed apps -> Quick Launcher.
 
 ### Option B - portable exe (no installation)
 
-Download `QuickLauncher.exe` - a single self-contained file, **no .NET required**.
+Download `QuickLauncher.exe` - a single self-contained file (about 60 MB),
+**no .NET required**.
 Put it anywhere (e.g. `C:\Tools\`) and run it. The config and the log live next
 to the exe.
 
@@ -80,8 +80,8 @@ Clone the repository and double-click **run.bat**. It reads the same config file
 
 The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
-- **Groups** - switch between "默认 / 工作 / ..." in the top right; each group keeps
-  its own folder list. The built-in **默认** group cannot be renamed.
+- **Groups** - switch between "默认 / 工作 / ..." in the dropdown at the top left;
+  each group keeps its own folder list. The built-in **默认** group cannot be renamed.
 - **Toolbar** - add, remove, move up, move down, save
 - **List gestures** - **drag** an entry to reorder it (an accent line shows where
   it will land), **double-click** an entry to pick a different folder
@@ -99,10 +99,10 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
 - **In-app**: Settings -> About -> 检查更新 (Check for updates).
 - **The installed version updates incrementally**: only the app's own files are
-  downloaded (**~0.35 MB**), verified against the published SHA256, then swapped
+  downloaded (**~0.3 MB**), verified against the published SHA256, then swapped
   in and the app restarts.
 - **The portable build is a single file** and therefore cannot update
-  incrementally - it replaces the whole exe (~70 MB).
+  incrementally - it replaces the whole exe (~60 MB).
 - Only "check for updates" touches the network, and it only calls `api.github.com`.
   **Nothing about your machine is uploaded.**
 
@@ -170,13 +170,17 @@ time, so it also just works out of the box.
 ## How it works
 
 The app lets `explorer.exe` open the first folder, then uses Win32 + the clipboard
-+ `SendKeys` to turn the rest into tabs:
++ synthesized keystrokes (`SendInput`) to turn the rest into tabs:
 
 1. `EnumWindows` finds the **newly created** Explorer window (`CabinetWClass`)
 2. `Ctrl+T` opens a new tab
 3. `Ctrl+L` focuses the address bar
 4. The path is pasted from the clipboard (this dodges Chinese IME turning `\` into `,`)
 5. `Enter` navigates
+
+Every step waits for the real window / tab state instead of sleeping on a fixed
+timer, so a whole group opens in a few seconds. If a tab does not navigate, the
+app opens a fresh tab and retries instead of poking the broken one.
 
 The clipboard is captured in full before and restored afterwards - your copied files
 and images are not lost.
@@ -221,8 +225,8 @@ dotnet build QuickLauncher.sln
 dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj
 ```
 
-Every push runs CI; tagging `v*` publishes the MSI installer and the portable
-build to Releases.
+Every push runs CI; tagging `v*` publishes the setup bootstrapper, the MSI, the
+incremental update package and the portable build to Releases.
 
 Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 

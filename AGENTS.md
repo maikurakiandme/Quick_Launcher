@@ -8,9 +8,9 @@
 - **用户**：自己用
 - **形态**：
   - **WPF 入口**（推荐，v1.3.2）：[QuickLauncher.Wpf/bin/Debug/net10.0-windows/QuickLauncher.exe](QuickLauncher.Wpf/) — 图形界面，中文，多标签组管理（增/删/重命名/切换），设置面板，Windows 11 Fluent 风格
-  - **安装包**（推荐给普通用户）：`installer/` 下的 MSI，双击安装，免管理员权限，支持应用内静默升级
+  - **安装包**（推荐给普通用户）：`QuickLauncher-Setup.exe` 安装引导器（内嵌 `installer/` 的 MSI），双击安装，免管理员权限，缺运行时时自动下载，支持应用内静默升级
   - **PowerShell 入口**（保留）：`run.bat` → `launcher.ps1` — 纯脚本，功能与 WPF 一致（1:1）
-- **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendKeys 模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
+- **核心原理**：启动 explorer.exe 后用 Win32 + 剪贴板 + SendInput（`KeyboardInjector`）模拟 Ctrl+T / Ctrl+L / Ctrl+V，把多个路径加成 Tab
 
 ## 文件结构
 
@@ -22,6 +22,7 @@ Quick_Launcher/
 ├── launcher.ps1            # v1.0 PowerShell 脚本（参考实现，不要删；已升级读 v3 schema）
 ├── run.bat                 # v1.0 入口：调 powershell 跑 launcher.ps1
 ├── Directory.Build.props   # 全仓库统一版本号（WPF 工程与 MSI 安装包共用）
+├── global.json             # .NET SDK 版本钉死（10.0.100+）
 ├── QuickLauncher.sln       # 解决方案（WPF + 测试）
 ├── .github/                # CI / Release 工作流、Issue 模板
 │   ├── workflows/ci.yml, release.yml
@@ -37,20 +38,25 @@ Quick_Launcher/
 │   ├── App.xaml / .cs      # 启动：中文区域 + 应用主题；--export-manifest（发布流程用）
 │   ├── MainWindow.xaml / .cs
 │   ├── Models/             # FolderItem, FolderGroup (v3), FoldersConfig (v3), AppSettings
-│   ├── Services/           # Win32 P/Invoke, Clipboard, SendKeys, ExplorerLauncher, PathRules,
-│   │                       #   SettingsService, UpdateService, DwmHelper, ConfigLocator, AppVersion,
+│   ├── Services/           # Win32 P/Invoke, Clipboard, KeyboardInjector(SendInput),
+│   │                       #   ExplorerLauncher/ExplorerDriver/ExplorerTabBar（事件驱动开标签 + UIA 缓存）,
+│   │                       #   PathRules, FolderItemConverter, LaunchResult,
+│   │                       #   SettingsService, UpdateService, UpdateRunner/UpdateHelper（--apply-patch 覆盖）,
+│   │                       #   DwmHelper, ConfigLocator, AppVersion,
 │   │                       #   PathExpander（%变量% 展开）、DefaultFolders（首次运行生成默认目录），
-│   │                       #   AppManifest（app 清单）、AppUpdateService（增量更新）、UpdateHelper（覆盖助手）
+│   │                       #   AppManifest（app 清单）、AppUpdateService（增量更新）
 │   ├── Theme/              # Fluent 设计系统：Colors.Light/Dark.xaml, Controls.xaml, ThemeManager.cs
 │   ├── Views/              # SettingsWindow.xaml / .cs（设置面板），
 │   │                       #   TextInputDialog / ConfirmDialog / DialogHelper（Fluent 对话框）
 │   ├── ViewModels/         # ObservableObject, RelayCommand, MainViewModel, SettingsViewModel
 │   └── Localization/       # Strings.cs（全部界面文案）
 ├── QuickLauncher.Tests/    # xUnit 测试（配置解析 / 剪贴板 / 路径规则 / 设置 / 更新 / 增量更新 / 窗口冒烟）
-├── installer/              # WiX 安装包工程（MSI）
+├── installer/              # WiX 安装包工程（MSI）+ 安装引导器
 │   ├── QuickLauncher.wxs
-│   └── QuickLauncher.Installer.wixproj
+│   ├── QuickLauncher.Installer.wixproj
+│   └── Bootstrapper/       # net48 引导器（内嵌 MSI，缺 .NET 运行时时按需下载）
 ├── tools/                  # 开发辅助脚本（截图自检、图标构建等）
+├── docs/                   # README 截图（screenshot.png / screenshot-tabs.png，脚本可重生成）
 ├── README.md               # 用户快速指南（英文）
 ├── README.zh-CN.md         # 用户快速指南（中文）
 ├── SECURITY.md             # 安全策略与数据流向说明
@@ -79,9 +85,11 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 **目标框架**：`net10.0-windows`（.NET 8 已于 2026-11 结束支持，不再收安全补丁）。
 
-**发布**：
-- 框架依赖（~150KB，需 .NET 10 桌面运行时）：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
-- 自包含（~70MB，无运行时依赖）：把 `false` 改成 `true`，加 `-p:EnableCompressionInSingleFile=true`
+**发布**（release.yml 的手动版；两种产物共用同一份代码，只是 publish 参数不同）：
+- 安装版 = 框架依赖目录发布（app 文件约 1.5MB，需 .NET 10 桌面运行时）：
+  `dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj -c Release -r win-x64 --self-contained false`
+- 便携版 = 单文件自包含（约 60MB）：把 `false` 改成 `true`，加
+  `-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true`
 
 ## Fluent 设计规范（界面改动必须遵守）
 
@@ -276,13 +284,13 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 |---|---|---|
 | `QuickLauncher-Setup.exe` | **~0.6MB** | **推荐**：安装引导器，内嵌 MSI，缺运行时时自动下载 |
 | `QuickLauncher-Setup-<版本>.msi` | **~0.6MB** | MSI 本体（给想 `msiexec /i ... /qn` 静默部署的人） |
-| `QuickLauncher-<版本>-app.zip` | **~0.35MB** | **增量包**：只含 app 自己那几个文件 |
-| `QuickLauncher.exe` | ~70MB | 便携版（单文件，双击即用，自带运行时） |
+| `QuickLauncher-<版本>-app.zip` | **~0.3MB** | **增量包**：只含 app 自己那几个文件 |
+| `QuickLauncher.exe` | ~60MB | 便携版（单文件，双击即用，自带运行时） |
 
 - **安装版是框架依赖发布**（apphost + `QuickLauncher.dll` + json，共 ~1.5MB）：
   .NET 10 Desktop Runtime 装在机器上，应用本身不携带运行时。
   没装过的机器由**引导器**（`installer/Bootstrapper/`，net48，4.6KB）按需下载运行时（~30MB MSI，官方 CDN）
-- **便携版用单文件自包含**（~70MB，自带运行时）——两者共用同一份代码，只是 publish 参数不同
+- **便携版用单文件自包含**（~60MB，自带运行时）——两者共用同一份代码，只是 publish 参数不同
 - **增量更新的前提：app 代码必须独立成文件**。单文件发布把 200KB 的 app dll
   塞进 70MB 的 bundle，就只能整包下载（这就是 v1.2.0 每次下 63MB 的原因）
 - `folders.example.json` / `README.md` / `LICENSE` 照旧随发布附上
@@ -321,7 +329,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ### 其它约束
 
 - **不引入第三方更新库**（NetSparkle 等），只用 .NET 自带的 HttpClient / ZipFile——保持「零第三方依赖」
-- **便携版（单文件）没法做增量更新**：没有独立的 dll，检查更新时整包替换 exe（70MB）
+- **便携版（单文件）没法做增量更新**：没有独立的 dll，检查更新时整包替换 exe（60MB）
 - 按用户安装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，**不需要管理员权限**——静默升级不会被 UAC 拦下
 - **安装引导器（`installer/Bootstrapper/`）用 net48**：它自己得在“还没装 .NET 10”的机器上能跑，
   而 .NET Framework 4.8 是 Win10/11 自带的。用 net10 写引导器就成死循环了
@@ -524,7 +532,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **分组快捷键 / 全局热键**：一键切组并启动
 - **窗口置顶 / 每次启动清理旧标签**（现在 Tab 会累积）
 - **深色模式 / 主题跟随系统**：v1.1.0 已实现（跟随系统 / 浅色 / 深色）
-- **增量更新**：v1.3.0 已实现（app 清单 + 增量包 ~355KB，整包 MSI 降级为回退通道）
+- **增量更新**：v1.3.0 已实现（app 清单 + 增量包 ~0.3MB，整包 MSI 降级为回退通道）
 - **中英文界面切换**：文案已集中在 `Strings.cs`，加语言只是扩展这一个文件
 
 ## 红线（绝对不做）
@@ -563,15 +571,16 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 - **CI**：每次推 `main` / 提 PR → `.github/workflows/ci.yml`：Release 构建 + 测试 + `launcher.ps1` 语法检查 + **MSI 能构建出来**
 - **Release**：打 `git tag v1.3.2 && git push origin v1.3.2` → `.github/workflows/release.yml` 自动产出
-  - `QuickLauncher-Setup-<版本>.msi`（整包安装，首次安装 / 运行时升级 / 回退用，~55MB）
-  - `QuickLauncher-<版本>-app.zip`（**增量包**，~355KB，应用内更新实际下载的就是它）
-  - `QuickLauncher.exe`（便携版，单文件，~66MB）
+  - `QuickLauncher-Setup.exe`（**安装引导器**，~0.6MB，推荐下载：内嵌 MSI，缺运行时时自动下载 .NET 10）
+  - `QuickLauncher-Setup-<版本>.msi`（MSI 本体，~0.6MB，给 `msiexec` 静默部署与更新回退用）
+  - `QuickLauncher-<版本>-app.zip`（**增量包**，~0.3MB，应用内更新实际下载的就是它）
+  - `QuickLauncher.exe`（便携版，单文件自包含，~60MB）
   - `folders.example.json`、`README.md`、`LICENSE`
   - 工作流会**校验标签与版本号一致**，不一致直接失败
 - **发版后要验一次增量更新**（只看“发布成功”不够）：
   1. 装上一版的 MSI
   2. 启动 → 设置 → 关于 → 检查更新 → 确认
-  3. 看它下的是几百 KB 而不是 55MB，且自动重启后版本号变新
+  3. 看它下的是几百 KB 而不是 60MB 的便携版整包，且自动重启后版本号变新
   - 这条链路涉及真实网络（GitHub + 代理），单元测试盖不到
 - **版本号规则（硬规则）**：`Major.Minor.Patch`
   - **版本号只改一处**：根目录 `Directory.Build.props` 的 `<Version>`（WPF 工程和 MSI 安装包共用）
