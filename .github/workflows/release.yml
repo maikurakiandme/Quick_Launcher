@@ -129,11 +129,43 @@ jobs:
           --output installer\out
 
       # 安装引导器：内嵌 MSI。机器上缺 .NET 10 运行时时自动下载后安装。
+      #
+      # 必须传 PublishMsiPath——不传的话 csproj 里的 <EmbeddedResource>
+      # 条件（Exists）不成立，MSI 就没被内嵌进去，
+      # 发出来的 QuickLauncher-Setup.exe 会小到只有十几 KB（跑起来发现不了）。
+      # 所以下面还会校验引导器体积。
       - name: Build setup bootstrapper
-        run: >
-          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj
-          --configuration Release
-          --output installer\bootstrapper-out
+        shell: pwsh
+        run: |
+          $props = Get-Content Directory.Build.props -Raw
+          if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到版本号" }
+          $version = $Matches[1]
+
+          $msi = (Resolve-Path "installer\out\QuickLauncher-Setup-$version.msi").Path
+          Write-Host "内嵌 MSI: $msi"
+          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj `
+            --configuration Release `
+            --output installer/bootstrapper-out `
+            -p:PublishMsiPath=$msi
+
+      # 产物校验：引导器必须真的把 MSI 内嵌进去了。
+      # 判据很简单——引导器 exe 至少要比 MSI 大（否则就是漏了内嵌）。
+      - name: 产物校验（引导器必须内嵌 MSI）
+        shell: pwsh
+        run: |
+          $props = Get-Content Directory.Build.props -Raw
+          if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到版本号" }
+          $version = $Matches[1]
+
+          $msi = Get-Item "installer\out\QuickLauncher-Setup-$version.msi"
+          $boot = Get-Item "installer\bootstrapper-out\QuickLauncher-Setup.exe"
+          Write-Host ("MSI      : {0}  ({1:N0} bytes)" -f $msi.Name, $msi.Length)
+          Write-Host ("Boot     : {0}  ({1:N0} bytes)" -f $boot.Name, $boot.Length)
+
+          if ($boot.Length -le $msi.Length) {
+            throw "引导器没把 MSI 内嵌进去（引导器 $($boot.Length) 字节 <= MSI $($msi.Length) 字节）。检查 Build setup bootstrapper 那一步有没有传 -p:PublishMsiPath"
+          }
+          Write-Host "OK: 引导器已内嵌 MSI"
 
       - name: Collect release files
         shell: pwsh

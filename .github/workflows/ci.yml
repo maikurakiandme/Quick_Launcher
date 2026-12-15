@@ -62,9 +62,27 @@ jobs:
 
       # 安装引导器：内嵌 MSI，机器上缺 .NET 10 时自动下载
       - name: Build the setup bootstrapper
+        shell: pwsh
         run: |
-          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj --configuration Release --output installer/bootstrapper-out
+          $props = Get-Content Directory.Build.props -Raw
+          if ($props -notmatch '<Version>([^<]+)</Version>') { throw "读不到版本号" }
+          $version = $Matches[1]
+
+          $msi = (Resolve-Path "installer\out\QuickLauncher-Setup-$version.msi").Path
+          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj `
+            --configuration Release `
+            --output installer/bootstrapper-out `
+            -p:PublishMsiPath=$msi
+
           if (-not (Test-Path "installer/bootstrapper-out/QuickLauncher-Setup.exe")) { throw "引导器没构建出来" }
+
+          # 产物校验：引导器必须把 MSI 内嵌进去了（不内嵌则只有十几 KB）。
+          $boot = Get-Item "installer/bootstrapper-out/QuickLauncher-Setup.exe"
+          $msiSize = (Get-Item $msi).Length
+          Write-Host ("Boot: {0:N0} bytes, MSI: {1:N0} bytes" -f $boot.Length, $msiSize)
+          if ($boot.Length -le $msiSize) {
+            throw "引导器没把 MSI 内嵌进去（$($boot.Length) <= $msiSize）。检查 -p:PublishMsiPath"
+          }
 
       # 增量包也要能打出来（客户端靠它做增量更新）
       - name: Build the incremental app package

@@ -15,7 +15,6 @@ namespace QuickLauncher.Bootstrapper
         private readonly Label _status = new Label();
         private readonly ProgressBar _bar = new ProgressBar();
         private readonly Button _cancel = new Button();
-        private volatile bool _cancelled;
 
         public ProgressForm(string message)
         {
@@ -41,7 +40,9 @@ namespace QuickLauncher.Bootstrapper
             _cancel.Size = new Size(75, 23);
             _cancel.Click += (s, e) =>
             {
-                _cancelled = true;
+                // 取消按钮：关闭窗口。真正的取消逻辑不在这里——
+                // 下载/安装在同步流程里跑（对引导器来说不复杂），
+                // 关窗后外层会抛异常并报错。
                 Close();
             };
 
