@@ -44,18 +44,21 @@ jobs:
         run: dotnet test QuickLauncher.Tests/QuickLauncher.Tests.csproj --configuration Release
 
       # ---------------------------------------------------------------------
-      # 安装版：目录布局（apphost + app dll + 自包含的 .NET 运行时）
+      # 安装版：框架依赖发布
       #
-      # 为什么不是单文件：增量更新的前提是 app 代码必须独立成文件。
-      # 单文件发布把 200KB 的 app dll 塞进 70MB 的 bundle，就只能整包更新。
-      # 目录布局下运行时只装一次，之后每次更新只换 app 那几个文件（几百 KB）。
+      # 以前是自包含发布，MSI 得把整个 .NET 运行时（120MB）一起装进去，MSI 58MB。
+      # 现在只装应用自己的那几个文件（约 1.5MB），MSI 降到 0.6MB；
+      # 机器上缺 .NET 10 运行时时，由安装引导器（Setup.exe）按需下载。
+      #
+      # 增量更新不受影响：app 代码仍然是独立成文件的（dll + exe + json），
+      # 所以照样能只换 app 那几百 KB。
       # ---------------------------------------------------------------------
-      - name: Publish (self-contained, folder layout — MSI + 增量包)
+      - name: Publish (framework-dependent — MSI + 增量包)
         run: >
           dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj
           --configuration Release
           --runtime win-x64
-          --self-contained true
+          --self-contained false
           --output publish
 
       # 便携版：还是单文件 exe（用户手动下载，双击即用）
@@ -125,11 +128,19 @@ jobs:
           --configuration Release
           --output installer\out
 
+      # 安装引导器：内嵌 MSI。机器上缺 .NET 10 运行时时自动下载后安装。
+      - name: Build setup bootstrapper
+        run: >
+          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj
+          --configuration Release
+          --output installer\bootstrapper-out
+
       - name: Collect release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item installer\out\*.msi release\ -Force
+          Copy-Item installer\bootstrapper-out\QuickLauncher-Setup.exe release\ -Force
           Copy-Item publish-portable\QuickLauncher.exe release\QuickLauncher.exe -Force
           Copy-Item publish\folders.example.json release\ -Force
           Copy-Item README.md release\README.md -Force
@@ -141,6 +152,7 @@ jobs:
         with:
           files: |
             release/*.msi
+            release/QuickLauncher-Setup.exe
             release/QuickLauncher-*-app.zip
             release/QuickLauncher.exe
             release/folders.example.json
@@ -150,17 +162,22 @@ jobs:
           body: |
             ## 下载
 
-            **推荐：`QuickLauncher-Setup-版本号.msi`**
+            **推荐：`QuickLauncher-Setup-版本号.exe`**（约 0.6MB）
 
-            双击安装，会装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，
+            双击安装。装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，
             免管理员权限，自动创建开始菜单快捷方式，
             卸载入口在「设置 → 应用 → 已安装的应用」。
 
-            应用内也可以直接升级：**设置 → 关于 → 检查更新**。
-            安装版走的是**增量更新**：只下载 app 自己那几个文件（几百 KB），
-            不重下 60MB 的运行时；只有 .NET 运行时本身变了才会退回整包安装。
+            安装器会在需要时自动下载 .NET 10 桌面运行时（约 30MB，官方微软服务器），
+            已经装好的机器直接跳过这一步。
 
-            **便携版：`QuickLauncher.exe`**
+            也有单独的 `QuickLauncher-Setup-版本号.msi`（同样约 0.6MB），
+            给想用组策略 / 静默部署（`msiexec /i ... /qn`）的人用。
+
+            应用内也可以直接升级：**设置 → 关于 → 检查更新**。
+            安装版走的是**增量更新**：只下载 app 自己那几个文件（几百 KB）。
+
+            **便携版：`QuickLauncher.exe`**（约 70MB）
 
             单文件自包含，不需要安装 .NET，也不需要安装程序，
             放到任意目录双击即可（配置和日志就在 exe 旁边）。

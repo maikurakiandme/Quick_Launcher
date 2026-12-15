@@ -6,15 +6,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWindowsForms>false</UseWindowsForms>
     <RootNamespace>QuickLauncher.Wpf</RootNamespace>
     <AssemblyName>QuickLauncher</AssemblyName>
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- Mica / 圆角 / 沉浸式标题栏 / 高分屏缩放都依赖这个清单 -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- 高分屏缩放策略（不能用 manifest 配，会被 WinForms 分析器拦下） -->
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- 版本号里不要带 git 提交哈希，界面上显示干净版本 -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 

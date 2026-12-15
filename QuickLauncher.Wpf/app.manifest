@@ -2,6 +2,20 @@
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="QuickLauncher.app" />
 
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <!--
+        高分屏缩放：PerMonitorV2（每显示器 DPI 感知）。
+        以前靠 csproj 的 ApplicationHighDpiMode 设置，但那是 WinForms 的属性，
+        为了它得把整个 WinForms 拖进发布产物（+25MB）。
+        去掉 WinForms 后直接在 manifest 里声明，效果完全等价。
+      -->
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- Windows 11 / Windows 10：必须声明，DWM 才会启用 Mica / 圆角 / 沉浸式标题栏 -->

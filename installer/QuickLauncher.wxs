@@ -26,7 +26,7 @@
            InstallerVersion="500">
 
     <MajorUpgrade DowngradeErrorMessage="已经安装了更新版本的 Quick Launcher，请先卸载新版本再安装旧版本。" />
-    <MediaTemplate EmbedCab="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="AppIcon" SourceFile="$(IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />

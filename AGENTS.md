@@ -274,12 +274,15 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 | 产物 | 体积 | 用途 |
 |---|---|---|
-| `QuickLauncher-Setup-<版本>.msi` | ~58MB | 安装版（app + 自包含运行时），首次安装 / 运行时升级 / 回退 |
+| `QuickLauncher-Setup.exe` | **~0.6MB** | **推荐**：安装引导器，内嵌 MSI，缺运行时时自动下载 |
+| `QuickLauncher-Setup-<版本>.msi` | **~0.6MB** | MSI 本体（给想 `msiexec /i ... /qn` 静默部署的人） |
 | `QuickLauncher-<版本>-app.zip` | **~0.35MB** | **增量包**：只含 app 自己那几个文件 |
-| `QuickLauncher.exe` | ~69MB | 便携版（单文件，双击即用） |
+| `QuickLauncher.exe` | ~70MB | 便携版（单文件，双击即用，自带运行时） |
 
-- **安装版用目录布局**（apphost + `QuickLauncher.dll` + .NET 运行时文件，共 ~155MB），
-  **便携版用单文件**——两者共用同一份代码，只是 publish 参数不同
+- **安装版是框架依赖发布**（apphost + `QuickLauncher.dll` + json，共 ~1.5MB）：
+  .NET 10 Desktop Runtime 装在机器上，应用本身不携带运行时。
+  没装过的机器由**引导器**（`installer/Bootstrapper/`，net48，4.6KB）按需下载运行时（~30MB MSI，官方 CDN）
+- **便携版用单文件自包含**（~70MB，自带运行时）——两者共用同一份代码，只是 publish 参数不同
 - **增量更新的前提：app 代码必须独立成文件**。单文件发布把 200KB 的 app dll
   塞进 70MB 的 bundle，就只能整包下载（这就是 v1.2.0 每次下 63MB 的原因）
 - `folders.example.json` / `README.md` / `LICENSE` 照旧随发布附上
@@ -318,11 +321,12 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 ### 其它约束
 
 - **不引入第三方更新库**（NetSparkle 等），只用 .NET 自带的 HttpClient / ZipFile——保持「零第三方依赖」
-- **便携版（单文件）没法做增量更新**：没有独立的 dll，检查更新时整包替换 exe（69MB）
+- **便携版（单文件）没法做增量更新**：没有独立的 dll，检查更新时整包替换 exe（70MB）
 - 按用户安装到 `%LOCALAPPDATA%\Programs\QuickLauncher`，**不需要管理员权限**——静默升级不会被 UAC 拦下
-- 按用户安装的组件必须用 **HKCU 注册表项做 KeyPath**（ICE38）；但自包含运行时是 250 多个文件，
-  `<Files>` 会为每个文件生成一个组件，逐个配 KeyPath 不现实——
-  靠 `Package` 的 `MSIINSTALLPERUSER=1` 让整包（含所有组件）按用户注册，ICE38 降级为警告
+- **安装引导器（`installer/Bootstrapper/`）用 net48**：它自己得在“还没装 .NET 10”的机器上能跑，
+  而 .NET Framework 4.8 是 Win10/11 自带的。用 net10 写引导器就成死循环了
+- 按用户安装的组件必须用 **HKCU 注册表项做 KeyPath**（ICE38）；文件多时靠
+  `Package` 的 `MSIINSTALLPERUSER=1` 让整包按用户注册，ICE38 降级为警告
 - 卸载清理用 `RemoveFile`（ICE64，在 wixproj 里 `SuppressIces` 降级为警告）
 
 ## 工作约定
@@ -384,6 +388,40 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 下面这些是经过几轮验证才稳定的，改了可能就坏：
 
+### 开标签页的性能与可靠性（v1.6.0 重写）
+
+- **一律靠“等真实状态”，不要固定 sleep**——旧实现“Ctrl+T → 睡 800ms → Ctrl+L → 睡 400ms …”
+  开 3 个标签页硬等十几秒，绝大部分时间在干等。现在全程轮询：
+  窗口出现了？标签栏就绪了？标签数涨了？导航完成了（窗口标题变了）？
+  一满足就立刻走下一步（`ExplorerDriver.WaitUntil`）。
+  实测同一台机器同一脚本：**11394ms → 3138ms**（3.6 倍）
+- **UI Automation 必须缓存**（`ExplorerTabBar` 的 `TabViewCache`）——
+  未缓存的 `root.FindFirst(TreeScope.Descendants, ...)` 会遍历整棵 UI 树，
+  在文件很多的文件夹里**单次 335ms**（Windows\System32 量级）；
+  缓存后查标签数只要 **2.5ms**。旧实现每个标签页都付一次全树遍历的钱，
+  这就是开多个标签页时 CPU 占用高、界面发卡的根因
+- **抢前台只能做一次，且要带 AttachThreadInput**——
+  反复调 `BringToForeground` 会打断 Explorer 的按键投递，
+  实测**第一个标签页经常丢路径**（Ctrl+L 被吞）。
+  正确做法：先查 `GetForegroundWindow()==hwnd`，不是才抢一次；
+  抢的时候把自己的线程临时挂到前台线程上借权限
+- **导航失败的补救 = 重开一个标签页**，不是在旧标签页上重试——
+  旧标签页可能处于“输入框没收下粘贴”的坏状态，在它上面再试多少次都没用
+- **新标签页的地址栏没可靠就绪信号**——实测“等焦点”“等内容为空”“固定等 300ms”
+  三种判据都不稳定。现在用“固定等 300ms + 失败重开标签页”，
+  这是实测下来最稳的组合（详见 `ExplorerDriver.FocusAddressBar` 注释）
+- **发送按键用 `SendInput`（`KeyboardInjector`），不用 WinForms `SendKeys`**——
+  SendKeys 属于 WinForms，为了用它得把整个 WinForms 拖进发布产物（+25MB）；
+  而且 SendInput 能用 `KEYEVENTF_UNICODE` 直送字符，绕开输入法和键盘布局。
+  **注意**：`INPUT` 结构体在 x64 上必须是 **40 字节**（联合体按 MOUSEINPUT 布局）；
+  写成 32 字节会静默失败（踩过）
+- **不要自己造 UI 的点击/导航信号**：以“窗口标题变化”作为“导航完成”的判据——
+  读标题是一次 Win32 调用，免费；且与语言无关（只判“变了”，不解析内容）
+- **不要给 Finder / 地址栏写 UIA 的 SetValue 导航**——实测 Explorer 的地址栏
+  ValuePattern 不可靠（写进去有时不生效）；老老实实走 Ctrl+L + 粘贴 + Enter
+
+### 其它通用约束
+
 - **不要改 launcher.ps1 里的调用序列**（Ctrl+T → Ctrl+L → 剪贴板粘贴 → Enter）—— 这套是绕开中文 IME 拦截 `\` 字符的关键
 - **PS 入口本来就是「启动完就退出」**（run.bat 的控制台窗口自己关），所以设置里的
   「启动完成后自动退出」只影响 WPF 入口——两边行为天然一致，不用改 PS 脚本
@@ -418,7 +456,9 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 - **ComboBox 的 ItemTemplate 里必须显式写 `Foreground`**——ComboBox 关闭状态下展示的内容**不会**继承 ComboBox 的 Foreground（深色主题下会变黑字）
 - **8 位颜色是 `#AARRGGBB`**（透明度在最前）——写反了会得到荧光黄绿色
 - **界面文案一律从 `Strings` 取**（XAML 用 `{x:Static loc:Strings.XXX}`）——不要在 XAML 里硬编码中文
-- **WinForms + WPF 混用的歧义**：`Application` / `Clipboard` / `MessageBox` / `Brush` 都可能歧义，用完全限定名或别名（见文末）
+- **主项目不再引用 WinForms**（v1.6.0 起）——**别为了用 SendKeys 之类把它加回来**，
+  那会让发布产物多 25MB。发按键用 `KeyboardInjector`（SendInput）；
+  引导器（`installer/Bootstrapper/`）是独立项目，用 WinForms 没问题
 
 ## 故障排查
 
@@ -444,11 +484,14 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 | **检查更新报 416（Range Not Satisfiable）** | 本地 `.part` 已经等于文件全长（上一轮其实下完了，只是没改名），续传请求越界 | v1.3.1+ 会自动放弃续传、从头重下；旧版本需手动删 `%TEMP%\QuickLauncher\*.part` |
 | **检查更新报「另一个进程正在使用此文件」** | 下载完成后 `File.Move` 时文件流还开着（Windows 改名需要 DELETE 权限） | v1.3.1+ 已修：先关流再改名 |
 | 增量包下载失败后自动去下 58MB 整包 | 旧逻辑不区分「没增量包」与「下载失败」 | v1.3.2+ 已修：下载失败直接报错，不回退整包 |
-| Tab 开到了别的资源管理器窗口 | 旧逻辑取的是枚举到的第一个 CabinetWClass 窗口 | 已修：启动前快照已有窗口，优先选新建的 hwnd；仍不对就关掉其他窗口再跑 |
+| Tab 开到了别的资源管理器窗口 | 旧逻辑取的是枚举到的第一个 CabinetWClass 窗口 | 已修：启动前快照已有窗口，只认新窗口（不再回退到“第一个窗口”）；仍不对就关掉其他窗口再跑 |
 | 用户的复制内容（文件/图片）没了 | 旧逻辑只快照剪贴板文本 | 已修：全格式快照 + 恢复；空剪贴板则恢复为空而不是留下路径 |
 | 配置写坏了 / 丢了 | 旧逻辑直写文件 | 已修：原子写入 + `folders.json.bak` 备份 |
 | 配置文件在 UNC 网络盘上 | 会被拒绝并记录 `[SKIP]` | 这是有意的（避免 SMB 凭据外泄），改成本地路径 |
-| Tab 没建出来，路径跑到了当前标签 | 新建的 Explorer 窗口还没渲染出标签栏，Ctrl+T 被吞 | 已修：等标签栏就绪（UIA 检测）再发，并校验标签数是否增加、失败重试 3 次 |
+| Tab 没建出来，路径跑到了当前标签 | 新建的 Explorer 窗口还没渲染出标签栏，Ctrl+T 被吞 | 已修：等标签栏就绪再发，并校验标签数是否增加、失败重试 3 次 |
+| **某个标签停在「主文件夹」而不是目标目录** | 导航没生效（地址栏没收下粘贴） | v1.6.0 起失败时**重开一个标签页**重试（不重试旧标签页）；仍不行看 `quicklauncher.log` 里的 `[WARN]` |
+| **第一个标签页的路径丢了** | 反复抢前台打断了 Explorer 的按键投递 | v1.6.0 已修：整个流程只抢一次前台，抢之前先判断是否已是前台 |
+| 开多个标签页时 CPU 很高 / 界面发卡 | UIA 每次都全树遍历找标签栏（单次 335ms） | v1.6.0 已修：标签栏元素缓存（2.5ms/次）；见 `ExplorerTabBar` |
 | 某个标签没打开，日志报 "Clipboard is busy" | 别的程序占着剪贴板 | 已降级：直接用键盘输入路径；剪贴板恢复逻辑仍会执行 |
 | 检查更新提示网络错误 | 断网 / GitHub 限流 | 不影响使用；可到发布页手动下载 |
 | 点「确定」后程序退出，但版本没变 | 旧版本的更新助手坏了（脚本被策略拦 / 参数被吞，v1.3.3–v1.3.7） | 手动装一次新版本（`QuickLauncher-Setup-<版本>.msi`），之后的应用内更新就好使了 |
@@ -471,6 +514,8 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 - **启动完成后自动退出程序**：v1.4.0 已实现 — 设置里可选，失败不退出
 - **列表内拖动排序 / 双击换路径**：v1.5.0 已实现 — 拖动重排顺序，双击换目录
+- **启动延迟 3.6× + 安装包 58MB → 0.6MB**：v1.6.0 已实现 — 开标签页全事件驱动、
+  UIA 缓存、去 WinForms、框架依赖发布 + 安装引导器
 
 - **多预设组**（标签组）：v3.0 已实现 — UI 上能切换不同 folders 集合，schema 升级
 - **系统托盘**：常驻托盘，右键选预设
@@ -538,13 +583,21 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
 
 ## WPF + WinForms 混用的歧义陷阱
 
-`UseWPF=true` + `UseWindowsForms=true` 同时启用时，下列类有命名空间歧义：
+**主项目（QuickLauncher.Wpf）已不再引用 WinForms**（v1.6.0 起，
+`UseWindowsForms=false`）：SendKeys 换成了 `KeyboardInjector`（SendInput），
+`OpenFolderDialog` 本来就在 PresentationFramework 里，跟 WinForms 无关。
+去掉之后发布产物少 25MB，启动更快、内存更省。
+
+**`installer/Bootstrapper/`（引导器，net48）仍然用 WinForms**——
+那是独立的项目（net48 + WinForms 是 Windows 自带的），跟主项目互不影响。
+
+如果将来又要在主项目里加 `UseWindowsForms=true`，下列类会有命名空间歧义：
 - `Application` → `System.Windows.Application` vs `System.Windows.Forms.Application`
 - `Clipboard` → `System.Windows.Clipboard` vs `System.Windows.Forms.Clipboard`
 - `MessageBox` → `System.Windows.MessageBox` vs `System.Windows.Forms.MessageBox`
 - `Brush` / `Brushes` → `System.Windows.Media.*` vs `System.Drawing.*`
 
-**强制规则**：
+到那时的处理方式：
 - `App.xaml.cs` 顶部加 `using Application = System.Windows.Application;`（别名）
 - `ClipboardService.cs` 用完全限定名 `System.Windows.Clipboard.SetText(...)`
 - **新写拖拽 / 鼠标代码时，`Point` / `MouseEventArgs` / `DragEventArgs` /
@@ -552,3 +605,7 @@ powershell -ExecutionPolicy Bypass -File tools/screenshot.ps1 -Out shot.png
   `using` 别名钉死（`using Point = System.Windows.Point;` 等），
   别指望「编译不过再改」
 - 其余地方一律写完整命名空间（如 `System.Windows.Media.Brush`）
+
+另外：`ApplicationHighDpiMode`（PerMonitorV2）以前靠 csproj 属性设（那是 WinForms 的属性，
+为了它得保留 WinForms）。现在改在 `app.manifest` 里声明 `<dpiAwareness>PerMonitorV2</dpiAwareness>`，
+效果等价，且不依赖 WinForms。**删 manifest 里的 DPI 声明会让高分屏变模糊。**

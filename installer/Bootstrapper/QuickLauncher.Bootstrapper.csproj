@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    安装引导器（Setup.exe）。
+
+    为什么单独做一个引导器：
+    主程序改成“框架依赖”发布后，MSI 只有 1.5MB，但目标机器上
+    必须先有 .NET 10 Desktop Runtime 才能跑起来。
+    引导器负责：检测 → 没有就下载 → 装好 → 再跑 MSI。
+
+    为什么用 net48：
+    引导器本身必须在“还没装 .NET 10”的机器上能运行，
+    而 .NET Framework 4.8 是 Windows 10/11 自带的（开机即有）。
+    用 net10 的话，引导器自己就依赖 .NET 10，成了死循环。
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>QuickLauncher-Setup</AssemblyName>
+    <RootNamespace>QuickLauncher.Bootstrapper</RootNamespace>
+    <!-- 引导器只有一个 exe（内嵌 MSI），不做单文件发布也无所谓 -->
+    <IsPackable>false</IsPackable>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- net48 上没有 nullable 注解支持，用 C# 语法糖但不开注解分析 -->
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <!--
+    CI 会把构建好的 MSI 内嵌进引导器，用户只下载一个 Setup.exe。
+    PublishMsiPath 由 CI 在构建 MSI 之后传入。
+  -->
+  <PropertyGroup>
+    <PublishMsiPath Condition="'$(PublishMsiPath)' == ''">$(MSBuildThisFileDirectory)..\installer\out\QuickLauncher-Setup-$(Version).msi</PublishMsiPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(PublishMsiPath)')">
+    <EmbeddedResource Include="$(PublishMsiPath)" LogicalName="QuickLauncher.msi" />
+  </ItemGroup>
+
+</Project>

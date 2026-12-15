@@ -45,9 +45,12 @@ jobs:
           Write-Host "launcher.ps1 parses cleanly"
 
       # 安装包也要在 CI 里能构建出来（wxs 写错了不能等到发版才发现）
+      #
+      # 现在是“框架依赖”发布：MSI 只装应用自己的那几个文件（约 1.5MB），
+      # .NET 10 运行时由安装引导器按需下载。
       - name: Build the MSI installer
         run: |
-          dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --output publish
+          dotnet publish QuickLauncher.Wpf/QuickLauncher.Wpf.csproj --configuration Release --runtime win-x64 --self-contained false --output publish
           Remove-Item -Force -ErrorAction SilentlyContinue publish\folders.json
           Remove-Item -Force -ErrorAction SilentlyContinue publish\*.pdb
           $exe = (Resolve-Path "publish\QuickLauncher.exe").Path
@@ -56,6 +59,12 @@ jobs:
           if ($proc.ExitCode -ne 0) { throw "生成 app 清单失败（退出码 $($proc.ExitCode)）" }
           if (-not (Test-Path publish\app-manifest.json)) { throw "app-manifest.json 没生成" }
           dotnet build installer/QuickLauncher.Installer.wixproj --configuration Release --output installer\out
+
+      # 安装引导器：内嵌 MSI，机器上缺 .NET 10 时自动下载
+      - name: Build the setup bootstrapper
+        run: |
+          dotnet publish installer/Bootstrapper/QuickLauncher.Bootstrapper.csproj --configuration Release --output installer/bootstrapper-out
+          if (-not (Test-Path "installer/bootstrapper-out/QuickLauncher-Setup.exe")) { throw "引导器没构建出来" }
 
       # 增量包也要能打出来（客户端靠它做增量更新）
       - name: Build the incremental app package

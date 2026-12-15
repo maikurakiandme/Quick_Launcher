@@ -8,32 +8,32 @@ using System.Threading.Tasks;
 
 namespace QuickLauncher.Wpf.Services;
 
+/// <summary>
+/// 在资源管理器里开标签页。
+///
+/// <para><b>和 v1.x 的区别（性能全部来自这里）：</b></para>
+/// <list type="bullet">
+/// <item>旧：开窗后先睡 4 秒，等标签栏再睡 500ms 一轮，
+/// 每加一个标签页还要 Ctrl+T→睡 800→Ctrl+L→睡 400→粘贴→睡 1400→回车→睡 1500。
+/// 开 3 个标签页硬等十几秒，绝大部分时间在干等。</item>
+/// <item>新：全程等"真实状态"——窗口出现了？标签栏就绪了？标签页数涨了？
+/// 地址栏拿到焦点了？标题变了（= 导航完成）？一满足就立刻走下一步。</item>
+/// </list>
+///
+/// <para><b>顺带修掉的两个老问题：</b></para>
+/// <list type="bullet">
+/// <item>中文输入法把路径里的 <c>\</c> 敲成 <c>、</c> → 现在用 Unicode 直送
+/// （<see cref="KeyboardInjector.TypeUnicode"/>），不经过输入法。</item>
+/// <item>每个标签页都要全格式快照+恢复一次剪贴板 → 现在整轮只做一次。</item>
+/// </list>
+/// </summary>
 public sealed class ExplorerLauncher
 {
     public event Action<string>? Log;
 
-    // Wait timing (ms) - matches v1.0 launcher.ps1
-    private const int FirstExplorerWaitMs = 4000;
-    private const int FindWindowRetryMs   = 1000;
-    private const int FindWindowMaxRetry  = 30;
-    private const int ForegroundWaitMs    = 800;
-    private const int RefocusWaitMs       = 200;
-    private const int AfterCtrlTMs        = 800;
-    private const int AfterCtrlLMs        = 400;
-    private const int AfterPasteMs        = 100;
-    private const int AfterEnterMs        = 1500;
-    private const int TabCreateRetries   = 3;
-
-    /// <summary>Explorer.exe by absolute path - never resolved through PATH.</summary>
-    private static string ExplorerPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-
-    /// <summary>
-    /// 打开一个资源管理器窗口，并把其余目录加成 Tab。
-    ///
-    /// 返回值说明这次启动到底成没成（调用方要靠它决定要不要自动退出），
-    /// 日志里的信息不变。
-    /// </summary>
+    /// <summary>打开一个资源管理器窗口，并把其余目录加成 Tab。</summary>
+    /// <param name="folders">要打开的目录，第一个作为初始页，其余各自新标签。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task<LaunchResult> LaunchAsync(IReadOnlyList<string> folders, CancellationToken cancellationToken = default)
     {
         if (folders.Count == 0)
@@ -79,14 +79,12 @@ public sealed class ExplorerLauncher
         var tabCount = valid.Count - 1;
         Log?.Invoke($"Will open 1 window + {tabCount} new tab(s)");
 
-        // Remember the Explorer windows that already exist. Without this we
-        // would grab the FIRST CabinetWClass window on the desktop, which is
-        // often an unrelated window the user already had open.
+        // 记住已经存在的资源管理器窗口：不然会抓到用户早就开着的那个窗口，
+        // 把标签页开到别人的窗口里去。
         var knownWindows = Win32.FindCabinetWindows()
             .Select(c => c.Hwnd.ToInt64())
             .ToHashSet();
 
-        // 1. Start first explorer
         var first = valid[0];
         Log?.Invoke($"[1] Starting first explorer: {first}");
         Process.Start(new ProcessStartInfo
@@ -96,110 +94,136 @@ public sealed class ExplorerLauncher
             UseShellExecute = true,
         });
 
-        // 2. Allow foreground
+        // 允许我们自己抢前台（Win11 的限制），否则 SetForegroundWindow 会失败。
         Win32.AllowSetForegroundWindow((uint)Process.GetCurrentProcess().Id);
-        Log?.Invoke($"[2] Waiting {FirstExplorerWaitMs}ms for explorer to load...");
-        await Task.Delay(FirstExplorerWaitMs, cancellationToken);
 
-        // 3. Find the CabinetWClass window that belongs to THIS launch
-        Log?.Invoke("[3] Finding explorer window (CabinetWClass enumeration)...");
-        var target = await FindTargetWindowAsync(knownWindows, first, cancellationToken);
-        if (target is null)
+        // 等窗口真的出现（不再盲等 4 秒）。
+        Log?.Invoke("[2] Waiting for explorer window to appear...");
+        IntPtr hwnd = IntPtr.Zero;
+        var windowFound = await Task.Run(() => ExplorerDriver.WaitUntil(
+            () =>
+            {
+                hwnd = ExplorerDriver.FindExplorerWindow(knownWindows);
+                return hwnd != IntPtr.Zero;
+            },
+            ExplorerDriver.WindowAppearTimeoutMs)).ConfigureAwait(true);
+
+        if (!windowFound || hwnd == IntPtr.Zero)
         {
             Log?.Invoke("[ERROR] Could not find CabinetWClass window. Explorer failed to start?");
             return new LaunchResult { Requested = folders.Count, Opened = 0, Skipped = skipped, Failure = LaunchFailure.WindowNotFound };
         }
 
-        var hwnd = target.Hwnd;
-        var pid = target.Pid;
-        var title = target.Title;
-        Log?.Invoke($"    Window handle: {hwnd}  PID: {pid}  Title: {title}");
+        Log?.Invoke($"    Window handle: {hwnd}  Title: {ExplorerDriver.GetTitle(hwnd)}");
 
-        // 4. Bring to foreground
-        Log?.Invoke("[4] Bringing window to foreground");
-        Win32.ShowWindow(hwnd, Win32.SW_RESTORE);
-        Win32.BringWindowToTop(hwnd);
-        Win32.SetForegroundWindow(hwnd);
-        await Task.Delay(ForegroundWaitMs, cancellationToken);
+        // 等标签栏就绪（资源管理器建好标签栏之前，Ctrl+T 会被静默吞掉）。
+        //
+        // 关键：新窗口是异步初始化的，刚出现时 UIA 还拿不到标签栏（Unknown）。
+        // 这时要继续等，**不能**当成“这台机器没有标签栏”，
+        // 也不能急着抢前台（窗口还在加载，抢也抢不动）。
+        Log?.Invoke("[3] Waiting for tab bar...");
+        var tabBarState = await Task.Run(() => ExplorerDriver.WaitForTabBar(hwnd)).ConfigureAwait(true);
 
-        if (Win32.GetForegroundWindow() == hwnd)
-            Log?.Invoke("    OK - explorer is in foreground");
-        else
-            Log?.Invoke("    [WARN] Explorer NOT in foreground. SendKeys may not work. Please click explorer window once.");
-
-        // 4b. Wait until the tab bar exists. A Ctrl+T sent before that is
-        // swallowed by Explorer and the folder ends up in the current tab.
-        await WaitForTabBarAsync(hwnd, cancellationToken);
-
-        // 5. Add remaining folders as tabs
-        for (int i = 1; i < valid.Count; i++)
+        if (tabBarState == ExplorerDriver.TabBarState.NotAvailable)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var folder = valid[i];
-            Log?.Invoke($"[5.{i}] Adding new Tab: {folder}");
-
-            Win32.SetForegroundWindow(hwnd);
-            await Task.Delay(RefocusWaitMs, cancellationToken);
-
-            Log?.Invoke("      Sending Ctrl+T...");
-            var tabsBefore = ExplorerTabBar.CountTabs(hwnd);
-            SendKeysService.CtrlT();
-            await Task.Delay(AfterCtrlTMs, cancellationToken);
-
-            if (!await ConfirmTabAddedAsync(hwnd, tabsBefore, cancellationToken))
-            {
-                Log?.Invoke("      [WARN] The new tab did not appear - retrying...");
-                for (int attempt = 0; attempt < TabCreateRetries; attempt++)
-                {
-                    Win32.SetForegroundWindow(hwnd);
-                    await Task.Delay(RefocusWaitMs, cancellationToken);
-                    tabsBefore = ExplorerTabBar.CountTabs(hwnd);
-                    SendKeysService.CtrlT();
-                    await Task.Delay(AfterCtrlTMs, cancellationToken);
-                    if (await ConfirmTabAddedAsync(hwnd, tabsBefore, cancellationToken)) break;
-                }
-            }
-
-            Log?.Invoke("      Sending Ctrl+L (focus address bar)...");
-            SendKeysService.CtrlL();
-            await Task.Delay(AfterCtrlLMs, cancellationToken);
-
-            // Capture the WHOLE clipboard, not just its text: the user may
-            // have copied files or an image that must survive this launch.
-            var saved = ClipboardService.Capture();
-            try
-            {
-                if (ClipboardService.TrySetText(folder))
-                {
-                    await Task.Delay(AfterPasteMs, cancellationToken);
-                    Log?.Invoke("      Pasting path (Ctrl+V)...");
-                    SendKeysService.CtrlV();
-                    await Task.Delay(AfterEnterMs - AfterPasteMs, cancellationToken);
-                }
-                else
-                {
-                    // The clipboard is locked by another application. Typing the
-                    // path is slower and the IME may mangle it, but it is much
-                    // better than aborting the whole launch.
-                    Log?.Invoke("      [WARN] Clipboard is busy - typing the path instead.");
-                    SendKeysService.Send(SendKeysService.Escape(folder));
-                    await Task.Delay(AfterEnterMs - AfterPasteMs, cancellationToken);
-                }
-            }
-            finally
-            {
-                ClipboardService.Restore(saved);
-            }
-
-            Log?.Invoke("      Sending Enter...");
-            SendKeysService.Enter();
-            await Task.Delay(AfterEnterMs, cancellationToken);
+            Log?.Invoke("    [INFO] This Explorer window has no tab bar (Windows 10?) - folders will open in separate windows.");
+        }
+        else if (tabBarState == ExplorerDriver.TabBarState.Timeout)
+        {
+            Log?.Invoke("    [WARN] Tab bar did not appear in time - continuing anyway.");
+        }
+        else
+        {
+            Log?.Invoke($"    Tab bar ready ({ExplorerTabBar.CountTabs(hwnd)} tab(s)).");
         }
 
-        // Final foreground
-        Win32.SetForegroundWindow(hwnd);
-        Win32.BringWindowToTop(hwnd);
+        // 抢前台（只在还不是前台时抢一次）。
+        //
+        // 关键：整个开标签页的过程里<b>只能抢一次前台</b>。
+        // 反复抢会打断 Explorer 的按键投递（实测第一个标签页经常丢路径）。
+        Log?.Invoke("[4] Bringing window to foreground");
+        if (ExplorerDriver.BringToForeground(hwnd))
+        {
+            Log?.Invoke("    OK - explorer is in foreground");
+        }
+        else
+        {
+            Log?.Invoke("    [WARN] Explorer NOT in foreground - the new tab may not open correctly.");
+        }
+
+        // 剪贴板整轮只快照一次：旧实现每个标签页都来一次，
+        // 而全格式快照可能包含大图片，代价很高。
+        var savedClipboard = ClipboardService.Capture();
+        try
+        {
+            for (int i = 1; i < valid.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var folder = valid[i];
+                Log?.Invoke($"[5.{i}] Adding new Tab: {folder}");
+
+                if (tabBarState == ExplorerDriver.TabBarState.NotAvailable)
+                {
+                    // 没有标签栏的机器上没法开标签：只能退化成"再开一个窗口"。
+                    Log?.Invoke("      [INFO] No tab bar - opening a separate window instead.");
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = ExplorerPath,
+                        Arguments = $"\"{folder}\"",
+                        UseShellExecute = true,
+                    });
+                    continue;
+                }
+
+                // 开新标签页 + 导航到目标目录。
+                //
+                // 失败时的策略：**重开一个标签页**，而不是在旧标签页上重试。
+                // 原因是旧标签页可能已经处于"输入框没收下粘贴"的坏状态，
+                // 在它上面再试多少次都没用；新开一个反而干净。
+                var navigated = false;
+                for (int attempt = 0; attempt < ExplorerDriver.MaxTabAttempts; attempt++)
+                {
+                    // 每轮都开一个新标签页（第一轮是正常流程，
+                    // 后面的轮次是补救——上一个标签页已经不可用了）。
+                    var opened = await Task.Run(
+                        () => ExplorerDriver.OpenNewTab(hwnd, Log),
+                        cancellationToken).ConfigureAwait(true);
+
+                    if (!opened)
+                    {
+                        Log?.Invoke("      [WARN] Could not create a new tab - the folder may land in the current tab.");
+                    }
+
+                    navigated = await Task.Run(
+                        () => ExplorerDriver.NavigateTo(hwnd, folder),
+                        cancellationToken).ConfigureAwait(true);
+
+                    if (navigated) break;
+                }
+
+                Log?.Invoke(navigated
+                    ? $"      Navigated to {folder}"
+                    : $"      [WARN] Navigation to {folder} was not confirmed in time.");
+
+                // 等 Explorer 真的闲下来再开下一个标签页。
+                // 不等的话，下一个 Ctrl+T 会和本次导航抢输入队列，
+                // 结果是最后一张标签页停在“主文件夹”而不是目标目录。
+                if (i < valid.Count - 1)
+                {
+                    await Task.Run(() => ExplorerDriver.WaitUntilIdle(hwnd), cancellationToken).ConfigureAwait(true);
+                }
+            }
+        }
+        finally
+        {
+            // 把用户原来的剪贴板还回去（整轮只还一次）。
+            ClipboardService.Restore(savedClipboard);
+        }
+
+        // 注意：这里不再抢前台。
+        // 流程末尾再抢一次会打断刚刚发出的按键（实测会丢路径）。
+        // 窗口在整个流程中一直是前台就够了。
 
         Log?.Invoke("===== Done =====");
         Log?.Invoke($"Requested: 1 window + {tabCount} new tab(s)");
@@ -213,114 +237,7 @@ public sealed class ExplorerLauncher
         };
     }
 
-    /// <summary>
-    /// Find the Explorer window created by this launch.
-    /// Preference order: a window that did not exist before -&gt; a window whose
-    /// title matches the folder we opened -&gt; the first window (last resort).
-    /// </summary>
-    private async Task<Win32.CabinetWindow?> FindTargetWindowAsync(
-        HashSet<long> knownWindows, string firstFolder, CancellationToken cancellationToken)
-    {
-        var leaf = SafeLeafName(firstFolder);
-
-        for (int retry = 0; retry < FindWindowMaxRetry; retry++)
-        {
-            var cabinets = Win32.FindCabinetWindows();
-            if (cabinets.Count > 0)
-            {
-                var fresh = cabinets.FirstOrDefault(c => !knownWindows.Contains(c.Hwnd.ToInt64()));
-                if (fresh != null)
-                {
-                    Log?.Invoke($"    Found new explorer window (was not open before).");
-                    return fresh;
-                }
-
-                if (!string.IsNullOrEmpty(leaf))
-                {
-                    var byTitle = cabinets.FirstOrDefault(c =>
-                        c.Title.Contains(leaf, StringComparison.OrdinalIgnoreCase));
-                    if (byTitle != null)
-                    {
-                        Log?.Invoke($"    Reusing existing explorer window showing '{leaf}'.");
-                        return byTitle;
-                    }
-                }
-
-                // Fall back to the first window, but keep looking a few times:
-                // the new window may not have been created yet.
-                if (retry >= 3)
-                {
-                    Log?.Invoke("    [WARN] No new window appeared - falling back to the first explorer window.");
-                    return cabinets[0];
-                }
-            }
-
-            Log?.Invoke($"    Retry {retry} - no CabinetWClass yet, waiting {FindWindowRetryMs}ms...");
-            await Task.Delay(FindWindowRetryMs, cancellationToken);
-        }
-
-        return null;
-    }
-
-    private static string SafeLeafName(string path)
-    {
-        try
-        {
-            var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var leaf = Path.GetFileName(trimmed);
-            return string.IsNullOrEmpty(leaf) ? "" : leaf;
-        }
-        catch
-        {
-            return "";
-        }
-    }
-
-    /// <summary>
-    /// Wait until the Explorer window shows its tab bar. Returns the tab count,
-    /// or ExplorerTabBar.NoTabBar / Unknown when it cannot be determined.
-    /// </summary>
-    private async Task<int> WaitForTabBarAsync(IntPtr hwnd, CancellationToken cancellationToken)
-    {
-        const int maxWaitMs = 15000;
-        const int pollMs = 500;
-
-        int waited = 0;
-        while (waited < maxWaitMs)
-        {
-            var count = ExplorerTabBar.CountTabs(hwnd);
-            if (count == ExplorerTabBar.NoTabBar)
-            {
-                Log?.Invoke("    [INFO] This Explorer window has no tab bar (Windows 10?) - folders will open in separate windows.");
-                return count;
-            }
-            if (count > 0)
-            {
-                Log?.Invoke($"    Tab bar ready ({count} tab(s)).");
-                return count;
-            }
-
-            if (waited == 0)
-                Log?.Invoke("    Waiting for the Explorer tab bar to appear...");
-            await Task.Delay(pollMs, cancellationToken);
-            waited += pollMs;
-        }
-
-        Log?.Invoke("    [WARN] Tab bar did not appear in time - continuing anyway.");
-        return ExplorerTabBar.Unknown;
-    }
-
-    /// <summary>Check whether the tab count grew after sending Ctrl+T.</summary>
-    private async Task<bool> ConfirmTabAddedAsync(IntPtr hwnd, int tabsBefore, CancellationToken cancellationToken)
-    {
-        if (tabsBefore == ExplorerTabBar.NoTabBar || tabsBefore == ExplorerTabBar.Unknown)
-            return true; // cannot verify - do not fight the user over it
-
-        await Task.Delay(300, cancellationToken);
-        var tabsAfter = ExplorerTabBar.CountTabs(hwnd);
-        if (tabsAfter == ExplorerTabBar.NoTabBar || tabsAfter == ExplorerTabBar.Unknown)
-            return true;
-
-        return tabsAfter > tabsBefore;
-    }
+    /// <summary>Explorer.exe by absolute path - never resolved through PATH.</summary>
+    private static string ExplorerPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 }

@@ -27,6 +27,9 @@ release/
 installer/bin/
 installer/obj/
 installer/out/
+installer/Bootstrapper/bin/
+installer/Bootstrapper/obj/
+installer/bootstrapper-out/
 *.msi
 
 # Dev screenshots

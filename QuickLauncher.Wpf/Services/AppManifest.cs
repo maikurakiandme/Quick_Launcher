@@ -135,9 +135,13 @@ public sealed class AppManifest
     /// <summary>
     /// 运行时标识：coreclr.dll 的文件版本 + 内容哈希。
     ///
-    /// 客户端和发布流程用同一个算法算这个值：值不一致说明 .NET 运行时换了，
+    /// <para>客户端和发布流程用同一个算法算这个值：值不一致说明 .NET 运行时换了，
     /// 增量更新覆盖不了运行时，得走整包安装。
-    /// （哈希是为了避开“版本号一样但文件不同”的情况）
+    /// （哈希是为了避开“版本号一样但文件不同”的情况）</para>
+    ///
+    /// <para><b>框架依赖发布下这里返回空字符串</b>（安装目录里没有 coreclr.dll）：
+    /// 运行时不再随应用分发，机器上装的是共享运行时，
+    /// 应用升级根本碰不到它，所以不需要“运行时是否变了”这个判断。</para>
     /// </summary>
     public static string DetectRuntimeVersion(string appDir)
     {
