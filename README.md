@@ -32,14 +32,19 @@ Put the images in docs/ (see docs/README.md), then uncomment the two lines below
 
 ## Quick start
 
-### Option A - install the MSI (recommended)
+### Option A - install (recommended)
 
-1. Grab `QuickLauncher-Setup-<version>.msi` from the
+1. Grab `QuickLauncher-Setup-<version>.exe` from the
    [Releases page](https://github.com/maikurakiandme/Quick_Launcher/releases)
 2. Double-click to install (no administrator rights needed); a "Quick Launcher"
-   shortcut appears in the Start menu
+   shortcut appears in the Start menu.
+   If the .NET 10 Desktop Runtime is missing, the installer offers to download it
+   (about 30 MB from Microsoft's CDN). Machines that already have it skip this step.
 3. In the app, click **添加** (Add) to pick folders and **启动** (Launch) to open
    them as tabs
+
+There is also `QuickLauncher-Setup-<version>.msi` (same app, same installer
+behaviour) if you prefer `msiexec` for unattended deployment.
 
 Install location: `%LOCALAPPDATA%\Programs\QuickLauncher`.
 To uninstall: Settings -> Apps -> Installed apps -> Quick Launcher.
@@ -94,11 +99,10 @@ The UI is **Chinese**, built on the Windows 11 Fluent design language.
 
 - **In-app**: Settings -> About -> 检查更新 (Check for updates).
 - **The installed version updates incrementally**: only the app's own files are
-  downloaded (**~0.35 MB**, not the 58 MB installer), verified against the
-  published SHA256, then swapped in and the app restarts. The full installer is
-  only used when the .NET runtime itself changed.
+  downloaded (**~0.35 MB**), verified against the published SHA256, then swapped
+  in and the app restarts.
 - **The portable build is a single file** and therefore cannot update
-  incrementally - it replaces the whole exe (~69 MB).
+  incrementally - it replaces the whole exe (~70 MB).
 - Only "check for updates" touches the network, and it only calls `api.github.com`.
   **Nothing about your machine is uploaded.**
 

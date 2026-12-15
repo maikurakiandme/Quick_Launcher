@@ -19,7 +19,9 @@
 
 - **Windows 11 22H2 及以上**才有标签页。Windows 10 的资源管理器没有标签栏，
   此时应用会退化成「开多个独立窗口」
-- 安装包版本是自包含的，**不需要装 .NET**
+- **安装版需要 .NET 10 Desktop Runtime**（约 30MB）：
+  装过就直接用；没装过，安装引导器会提示你下载
+- **便携版自包含**，不需要装 .NET
 - 从源码运行需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - PowerShell 方式不需要任何额外安装（Windows 自带 PowerShell 5.1）
 
@@ -28,16 +30,19 @@
 ### 方式 A：装安装包（推荐）
 
 1. 到 [Releases 页面](https://github.com/maikurakiandme/Quick_Launcher/releases) 下载
-   `QuickLauncher-Setup-版本号.msi`
-2. 双击安装（不需要管理员权限），开始菜单会出现「Quick Launcher」
-3. 在应用里点 **添加** 选文件夹，点 **启动** 就能开成一排标签
+   `QuickLauncher-Setup-版本号.exe`（约 0.6MB）
+2. 双击安装（不需要管理员权限）；缺 .NET 10 时会提示下载，装过就直接开始
+3. 开始菜单会出现「Quick Launcher」，在应用里点 **添加** 选文件夹，点 **启动** 就能开成一排标签
 
 安装位置：`%LOCALAPPDATA%\Programs\QuickLauncher`。
 要卸载：设置 → 应用 → 已安装的应用 → 找到 Quick Launcher。
 
+另有单独的 `QuickLauncher-Setup-版本号.msi`（同样约 0.6MB），
+给想用 `msiexec` 静默部署的人用。
+
 ### 方式 B：便携版（不装也能用）
 
-下载 `QuickLauncher.exe`——单文件自包含，**不需要装 .NET**，
+下载 `QuickLauncher.exe`——单文件自包含（约 70MB），**不需要装 .NET**，
 放到任意目录（比如 `C:\Tools\`）双击运行。配置和日志就在 exe 旁边。
 
 ### 方式 C：从源码运行
@@ -79,10 +84,9 @@ Visual Studio：打开 `QuickLauncher.sln` 按 **F5**。VS Code：打开目录�
 ## 更新
 
 - **应用内更新**：设置 → 关于 → 检查更新。
-- **安装版走增量更新**：只下载 app 自己那几个文件（**约 0.35MB**，而不是 58MB 的完整安装包），
+- **安装版走增量更新**：只下载 app 自己那几个文件（**约 0.35MB**），
   校验 SHA256 后覆盖文件并自动重启。
-  .NET 运行时本身没变时永远只下几百 KB；只有运行时也变了才会退回整包安装。
-- **便携版是单文件 exe**，没法做增量更新，检查更新时会整包替换 exe（约 69MB）。
+- **便携版是单文件 exe**，没法做增量更新，检查更新时会整包替换 exe（约 70MB）。
 - 更新只访问 GitHub API 与发布附件，**不会上传任何本地信息**；
   只有手动点「检查更新」才会联网。
 
